@@ -14,11 +14,14 @@ function pushCranEntries(rawList: string, deps: ParsedManifestDep[]): void {
     let version = "latest";
     if (parenIdx !== -1) {
       const closeIdx = trimmed.indexOf(")", parenIdx);
-      const inner =
-        closeIdx === -1 ? trimmed.slice(parenIdx + 1) : trimmed.slice(parenIdx + 1, closeIdx);
-      const verMatch = inner.trim().match(/^(?:>=|==)\s*(.+)$/);
-      if (verMatch?.[1]?.trim()) {
-        version = verMatch[1].trim();
+      const inner = (
+        closeIdx === -1 ? trimmed.slice(parenIdx + 1) : trimmed.slice(parenIdx + 1, closeIdx)
+      ).trim();
+      if (inner.startsWith(">=") || inner.startsWith("==")) {
+        const ver = inner.slice(2).trim();
+        if (ver) {
+          version = ver;
+        }
       }
     }
     deps.push({ ecosystem: "cran", name: pkgName, version });
@@ -196,10 +199,10 @@ export function extractPhase7Dependencies(
       for (const item of after.matchAll(/["']([^"']+)["']/g)) {
         const token = item[1]?.trim();
         if (!token) continue;
-        const opMatch = token.match(/^([A-Za-z0-9_.-]+)(.*)$/);
-        const pkgName = opMatch?.[1];
-        if (pkgName && pkgName.toLowerCase() !== "nim") {
-          const rest = opMatch?.[2]?.trim() ?? "";
+        const sepIdx = token.search(/[><=~#\s]/);
+        const pkgName = sepIdx === -1 ? token : token.slice(0, sepIdx);
+        if (pkgName && /^[A-Za-z0-9_.-]+$/.test(pkgName) && pkgName.toLowerCase() !== "nim") {
+          const rest = sepIdx === -1 ? "" : token.slice(sepIdx).trim();
           deps.push({
             ecosystem: "nimble",
             name: pkgName,

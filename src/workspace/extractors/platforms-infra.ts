@@ -557,9 +557,12 @@ export function extractPhase10Dependencies(
         for (const item of inner.matchAll(/["']([^"']+)["']/g)) {
           const tok = item[1];
           if (!tok) continue;
-          const sepMatch = tok.match(/^(.*?)(?:>=|<=|=)(.+)$/);
-          const pkgName = (sepMatch?.[1] ?? tok).trim();
-          const pkgVer = (sepMatch?.[2] ?? "latest").trim();
+          const opIdx = [">=", "<=", "="]
+            .map((op) => ({ op, idx: tok.indexOf(op) }))
+            .filter((entry) => entry.idx !== -1)
+            .sort((a, b) => a.idx - b.idx)[0];
+          const pkgName = (opIdx ? tok.slice(0, opIdx.idx) : tok).trim();
+          const pkgVer = (opIdx ? tok.slice(opIdx.idx + opIdx.op.length) : "latest").trim();
           if (/^[A-Za-z0-9_@.+_-]+$/.test(pkgName)) {
             deps.push({ ecosystem: "pacman", name: pkgName, version: pkgVer || "latest" });
           }

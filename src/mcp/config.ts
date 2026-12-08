@@ -225,11 +225,11 @@ function injectPolyIntoCodexToml(
       const afterHeader = start + match[0].length;
       const nextTableOffset = existing.slice(afterHeader).search(/^\[/m);
       const end = nextTableOffset === -1 ? existing.length : afterHeader + nextTableOffset;
-      nextContent = `${existing.slice(0, start)}${block}${nextTableOffset === -1 ? "" : `\n${existing.slice(end).replace(/^\r?\n+/, "")}`}`;
+      nextContent = `${existing.slice(0, start)}${block}${nextTableOffset === -1 ? "" : `\n${existing.slice(end).trimStart()}`}`;
     } else if (!existing.trim()) {
       nextContent = block;
     } else {
-      nextContent = `${existing.replace(/\s+$/, "")}\n\n${block}`;
+      nextContent = `${existing.trimEnd()}\n\n${block}`;
     }
 
     fs.writeFileSync(filePath, nextContent, "utf-8");

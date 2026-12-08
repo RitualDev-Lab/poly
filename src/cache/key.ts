@@ -148,8 +148,12 @@ export interface TaskCacheKeyInput {
 }
 
 function sanitizeKeySegment(raw: string): string {
-  const cleaned = raw.replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^_+|_+$/g, "");
-  return cleaned || "root";
+  const replaced = raw.replace(/[^a-zA-Z0-9._-]+/g, "_");
+  let start = 0;
+  let end = replaced.length;
+  while (start < end && replaced[start] === "_") start++;
+  while (end > start && replaced[end - 1] === "_") end--;
+  return replaced.slice(start, end) || "root";
 }
 
 /**

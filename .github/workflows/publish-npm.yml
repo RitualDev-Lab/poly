@@ -31,6 +31,14 @@ jobs:
       - name: Run Tests
         run: npm test
 
+      - name: Pack & Verify Tarball in Clean Environment
+        run: |
+          mkdir -p /tmp/poly-tarballs /tmp/poly-verify
+          npm pack --pack-destination /tmp/poly-tarballs
+          npm install --prefix /tmp/poly-verify /tmp/poly-tarballs/*.tgz --ignore-scripts --no-audit --no-fund
+          /tmp/poly-verify/node_modules/.bin/poly --help >/dev/null
+          node --input-type=module -e 'import("/tmp/poly-verify/node_modules/@ritualdev-lab/poly/dist/index.js").then((m) => { if (!m) throw new Error("Empty export"); })'
+
       - name: Publish to npm
         run: |
           PKG=$(node -p "require('./package.json').name")
@@ -38,7 +46,7 @@ jobs:
           if npm view "${PKG}@${VER}" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
             echo "${PKG}@${VER} already published on npm; skipping."
           else
-            npm publish --access public
+            npm publish --access public --provenance
           fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

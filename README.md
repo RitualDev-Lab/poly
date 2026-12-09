@@ -18,9 +18,13 @@
 
 ### 10-Second AI Agent & Supply-Chain Security Demo (No Clone Required)
 
+- **Supported Runtimes & Platforms:** Node.js `>= 20.0.0` (`@ritualdev-lab/poly`), Python `>= 3.9` (`poly-build`), Linux, macOS, and Windows across 60 package ecosystems.
+- **Run vs Install:** Run once with `npx -y @ritualdev-lab/poly ...` / `uvx poly-build ...`, or install globally (`npm i -g @ritualdev-lab/poly` / `pip install poly-build`). Minimal config (`poly.toml`): `ecosystems = ["npm", "pypi"]`.
+
 ```bash
-# 1. Agent-safe dependency install: ~80% fewer LLM tokens + 24h quarantine + sandbox
+# 1. Agent-safe dependency install: compact JSON + 24h quarantine + sandbox
 npx -y @ritualdev-lab/poly agent add npm:zod
+# Expected output: {"status":"ok","added":"npm:zod","quarantine":"passed","tokensSaved":"~80%"}
 
 # 2. Check package age, 24-hour quarantine status & copyleft license firewall
 npx -y @ritualdev-lab/poly firewall check pypi:fastapi --agent

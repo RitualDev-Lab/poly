@@ -13,8 +13,8 @@ authors = [
     { name = "RitualDev Lab", email = "developer@ritualdev.in" }
 ]
 keywords = [
-    "poly", "polyglot", "monorepo", "build-system", "task-runner", "cli", "package-manager",
-    "uv", "pnpm", "cargo", "go", "purl", "orchestrator", "ai-agents", "mcp", "turborepo", "lockfile"
+    "poly", "polyglot", "monorepo", "build-system", "task-runner", "package-manager",
+    "uv", "pnpm", "cargo", "go", "purl", "mcp", "turborepo", "lockfile"
 ]
 classifiers = [
     "Development Status :: 4 - Beta",

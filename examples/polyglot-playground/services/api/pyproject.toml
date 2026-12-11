@@ -11,4 +11,4 @@ dependencies = [
 
 [tool.poly.scripts]
 dev = "python app.py"
-test = "python -c \"print('[api] FastAPI health checks passed')\""
+test = "python -m unittest discover -s tests"

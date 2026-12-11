@@ -8,6 +8,7 @@ import {
   PolyCacheManager,
 } from "../cache/index.js";
 import { engineRegistry } from "../engines/registry.js";
+import type { Ecosystem } from "../types.js";
 import {
   type AffectedResult,
   buildWorkspaceDependencyGraph,
@@ -215,6 +216,11 @@ export class WorkspaceRunner {
     // 1. Check for configured dev task/script in poly.toml ([scripts.dev] or [tasks.dev])
     const devDef = config?.scripts?.dev || config?.tasks?.dev;
 
+    if (typeof devDef === "string") {
+      targets.push({ label: ".", cwd: workspaceDir, command: devDef, args: [], ecosystem: "npm" });
+      return targets;
+    }
+
     if (devDef && typeof devDef === "object" && devDef.parallel) {
       for (const target of devDef.parallel) {
         const [targetService, targetScript] = target.split(":");
@@ -225,7 +231,12 @@ export class WorkspaceRunner {
           if (options?.filter && !member.relativeDir.includes(options.filter)) {
             continue;
           }
-          const [cmd, args] = this.resolveScriptCommand(member.context.ecosystem, scriptName);
+          const [cmd, args] = this.resolveScriptCommand(
+            member.context.ecosystem,
+            scriptName,
+            member.absoluteDir,
+            member.context.manifestFile,
+          );
           targets.push({
             label: targetService,
             cwd: member.absoluteDir,
@@ -246,7 +257,12 @@ export class WorkspaceRunner {
 
     for (const m of matchingMembers) {
       const label = path.basename(m.relativeDir);
-      const [cmd, args] = this.resolveScriptCommand(m.context.ecosystem, "dev");
+      const [cmd, args] = this.resolveScriptCommand(
+        m.context.ecosystem,
+        "dev",
+        m.absoluteDir,
+        m.context.manifestFile,
+      );
       targets.push({
         label,
         cwd: m.absoluteDir,
@@ -263,6 +279,13 @@ export class WorkspaceRunner {
    * Runs the Cross-Service Dev Matrix in parallel with streaming colored prefixes and graceful SIGINT cleanup.
    */
   async runDevMatrix(workspaceDir: string, options?: DevMatrixOptions): Promise<TaskRunResult[]> {
+    // Hydrate lazy engine adapters first so resolveDevTargets uses the real
+    // resolveScriptCommand implementations, not descriptor stubs.
+    await Promise.all(
+      [...new Set(resolveWorkspaceMembers(workspaceDir).map((m) => m.context.ecosystem))].map(
+        (ecosystem) => engineRegistry.ensureLoaded(ecosystem),
+      ),
+    );
     const targets = this.resolveDevTargets(workspaceDir, options);
 
     if (targets.length === 0) {
@@ -324,6 +347,14 @@ export class WorkspaceRunner {
   ): Promise<TaskRunResult[]> {
     const config = loadWorkspaceConfig(workspaceDir);
     const allMembers = resolveWorkspaceMembers(workspaceDir);
+    // Hydrate lazy engine adapters so script resolution uses the real
+    // implementations (e.g. PyPI [tool.poly.scripts]) instead of stubs
+    // that fall back to `python -m <script>`.
+    await Promise.all(
+      [...new Set(allMembers.map((m) => m.context.ecosystem))].map((ecosystem) =>
+        engineRegistry.ensureLoaded(ecosystem),
+      ),
+    );
     let members = allMembers;
     let affectedInfo: AffectedResult | undefined;
 
@@ -370,6 +401,26 @@ export class WorkspaceRunner {
     }> = [];
 
     const taskDef = config?.scripts?.[taskName] || config?.tasks?.[taskName];
+    if (typeof taskDef === "string") {
+      const [cmd, args] = this.resolveScriptCommand(
+        "npm",
+        taskName,
+        workspaceDir,
+        "poly.toml",
+        taskDef,
+      );
+      const result = await this.executeStreaming(
+        workspaceDir,
+        ".",
+        cmd,
+        args,
+        DEV_COLORS[0],
+        6,
+        undefined,
+        options?.silent,
+      );
+      return [{ ...result, cached: false }];
+    }
     if (taskDef && typeof taskDef === "object" && taskDef.parallel) {
       for (const target of taskDef.parallel) {
         const [targetService, subCmd] = target.split(":");
@@ -377,7 +428,12 @@ export class WorkspaceRunner {
         if (!member) continue;
         if (options?.filter && !member.relativeDir.includes(options.filter)) continue;
         const effectiveTask = subCmd ?? taskName;
-        const [cmd, args] = this.resolveScriptCommand(member.context.ecosystem, effectiveTask);
+        const [cmd, args] = this.resolveScriptCommand(
+          member.context.ecosystem,
+          effectiveTask,
+          member.absoluteDir,
+          member.context.manifestFile,
+        );
         targets.push({ member, label: targetService, effectiveTask, cmd, args });
       }
     } else {
@@ -392,7 +448,12 @@ export class WorkspaceRunner {
       }
 
       for (const m of matchingMembers) {
-        const [cmd, args] = this.resolveScriptCommand(m.context.ecosystem, taskName);
+        const [cmd, args] = this.resolveScriptCommand(
+          m.context.ecosystem,
+          taskName,
+          m.absoluteDir,
+          m.context.manifestFile,
+        );
         targets.push({ member: m, label: m.relativeDir, effectiveTask: taskName, cmd, args });
       }
     }
@@ -557,7 +618,14 @@ export class WorkspaceRunner {
     silent = false,
   ): Promise<TaskRunResult & { stdout: string; stderr: string }> {
     return new Promise((resolve) => {
-      const child = spawn(cmd, args, {
+      // On Windows, spawn with shell:true joins cmd+args into a cmd.exe line
+      // without quoting (DEP0190), which splits arguments containing spaces
+      // (e.g. interpreter paths and `python -c` runners). Quote defensively.
+      const quoteWinArg = (value: string): string =>
+        process.platform === "win32" && /[\s"&|<>^%]/.test(value)
+          ? `"${value.replace(/"/g, '\\"')}"`
+          : value;
+      const child = spawn(quoteWinArg(cmd), args.map(quoteWinArg), {
         cwd,
         shell: process.platform === "win32",
         stdio: ["ignore", "pipe", "pipe"],
@@ -627,10 +695,25 @@ export class WorkspaceRunner {
     });
   }
 
-  private resolveScriptCommand(ecosystem: string, script: string): [string, string[]] {
+  private resolveScriptCommand(
+    ecosystem: string,
+    script: string,
+    cwd: string,
+    manifest: string,
+    workspaceTask?: unknown,
+  ): [string, string[]] {
+    if (typeof workspaceTask === "string") {
+      return process.platform === "win32"
+        ? ["cmd", ["/d", "/s", "/c", workspaceTask]]
+        : ["sh", ["-c", workspaceTask]];
+    }
     const adapter = engineRegistry.getAdapter(ecosystem);
     if (adapter?.resolveScriptCommand) {
-      return adapter.resolveScriptCommand(script);
+      return adapter.resolveScriptCommand(script, {
+        cwd,
+        manifest,
+        ecosystem: ecosystem as Ecosystem,
+      });
     }
     return [script, []];
   }

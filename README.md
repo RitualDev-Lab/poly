@@ -64,6 +64,14 @@ npx -y @ritualdev-lab/poly list --json
 npx -y @ritualdev-lab/poly run dev
 ```
 
+**The one-command aha — fresh mixed Node + Python repo:**
+
+```bash
+cd examples/polyglot-playground   # or your own repo with a poly.toml
+npx -y @ritualdev-lab/poly sync && npx -y @ritualdev-lab/poly lock --verify && npx -y @ritualdev-lab/poly install --frozen
+# Expected: members install via their native managers, one composite poly.lock is written and verified, zero config.
+```
+
 ---
 
 ## Features: Why AI Agents & Security Teams Use `poly`
@@ -121,7 +129,32 @@ pip install poly-build
     command: "lock --verify"
 ```
 
-Or use [RitualDev-Lab/setup-poly](https://github.com/marketplace/actions/setup-poly) (`uses: RitualDev-Lab/setup-poly@v1`) across multi-step workflows.
+Or use [RitualDev-Lab/setup-poly](https://github.com/marketplace/actions/setup-poly) across multi-step workflows — copy-paste:
+
+```yaml
+steps:
+  - uses: actions/checkout@v4
+
+  - uses: RitualDev-Lab/setup-poly@v1
+    with:
+      version: "latest"
+      cache: "true"
+      cache-dependency-path: "poly.lock"
+
+  - name: Frozen install + lock verification
+    run: |
+      poly install --frozen
+      poly lock --verify
+
+  - name: Audit cross-stack vulnerabilities and save SARIF
+    run: poly audit --fail-on high --format sarif --output poly-security.sarif
+```
+
+### Start from a template, or migrate an existing repo
+
+- **Ready-to-clone templates:** [`examples/nextjs-fastapi-template`](examples/nextjs-fastapi-template) (Next.js + FastAPI) · [`examples/typescript-rust-template`](examples/typescript-rust-template) (TypeScript + Rust) · [`examples/polyglot-playground`](examples/polyglot-playground) (all three) — each runs `poly sync → poly lock --verify → poly audit → poly install --frozen → poly run verify` from a fresh checkout.
+- **Migrating npm/pnpm + poetry/uv repos:** see [`docs/MIGRATION.md`](docs/MIGRATION.md) — additive only, outputs a shareable `poly.lock` + `poly audit --json` report, and rolls back by deleting `poly.toml`/`poly.lock`.
+- **Shell completions** (bash/zsh/fish/PowerShell): `poly completion <shell>` — persist instructions in [`docs/CLI_REFERENCE.md`](docs/CLI_REFERENCE.md#shell-completions).
 
 ---
 

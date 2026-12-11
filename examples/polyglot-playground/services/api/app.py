@@ -1,6 +1,14 @@
-def main() -> None:
-    print("[api] FastAPI backend ready on http://localhost:8000")
+from fastapi import FastAPI
+
+app = FastAPI(title="Poly Playground API")
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
 
 
 if __name__ == "__main__":
-    main()
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8000)

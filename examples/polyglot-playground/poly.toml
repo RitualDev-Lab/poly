@@ -7,6 +7,8 @@ members = ["apps/web", "services/api", "crates/core"]
 [scripts]
 dev = { parallel = ["web:dev", "api:dev", "core:check"] }
 test = { parallel = ["web:test", "api:test", "core:test"] }
+verify = { parallel = ["web:test", "api:test", "core:test"] }
+build = { parallel = ["web:build", "api:test", "core:check"] }
 
 [security]
 quarantine_hours = 24

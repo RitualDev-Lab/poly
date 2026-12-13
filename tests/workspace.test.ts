@@ -95,6 +95,89 @@ test("Workspace Discovery - Expands glob members into polyglot components", () =
   }
 });
 
+test("Polyglot example is discoverable as Node, Python, and Rust with executable test tasks", () => {
+  const workspace = path.resolve("examples/polyglot-playground");
+  const members = resolveWorkspaceMembers(workspace);
+  assert.deepEqual(
+    members.map((member) => [member.relativeDir, member.context.ecosystem]).sort(),
+    [
+      ["apps/web", "npm"],
+      ["crates/core", "cargo"],
+      ["services/api", "pypi"],
+    ].sort(),
+  );
+  const api = members.find((member) => member.relativeDir === "services/api");
+  assert.ok(api);
+  const pyproject = fs.readFileSync(path.join(api.absoluteDir, "pyproject.toml"), "utf-8");
+  assert.match(pyproject, /test\s*=\s*"python -m unittest discover/);
+  assert.ok(fs.existsSync(path.join(api.absoluteDir, "tests", "test_health.py")));
+});
+
+test("Example templates are discoverable with a verify task and no duplicate TOML script keys", () => {
+  const expectations = [
+    [
+      "examples/nextjs-fastapi-template",
+      [
+        ["apps/web", "npm"],
+        ["services/api", "pypi"],
+      ],
+    ],
+    [
+      "examples/typescript-rust-template",
+      [
+        ["apps/cli", "npm"],
+        ["crates/core", "cargo"],
+      ],
+    ],
+  ] as const;
+
+  for (const [example, expected] of expectations) {
+    const workspace = path.resolve(example);
+    const members = resolveWorkspaceMembers(workspace);
+    assert.deepEqual(
+      members.map((member) => [member.relativeDir, member.context.ecosystem]).sort(),
+      [...expected].sort(),
+      `${example} members`,
+    );
+    // Each runnable template ships a dependency-free Node test entrypoint.
+    for (const [dir, ecosystem] of expected) {
+      if (ecosystem === "npm") {
+        assert.ok(
+          fs.existsSync(path.join(workspace, dir, "index.test.js")),
+          `${example}/${dir} must ship index.test.js`,
+        );
+      }
+    }
+  }
+
+  // Duplicate keys in [scripts] are invalid TOML for other tools even
+  // though Poly's line parser overwrites them; guard every example.
+  for (const example of [
+    "examples/polyglot-playground",
+    "examples/nextjs-fastapi-template",
+    "examples/typescript-rust-template",
+  ]) {
+    const toml = fs.readFileSync(path.resolve(example, "poly.toml"), "utf-8");
+    const scriptKeys = [...toml.matchAll(/^([A-Za-z0-9_-]+)\s*=/gm)]
+      .map((m) => m[1])
+      .filter(
+        (k) =>
+          k &&
+          ![
+            "name",
+            "version",
+            "members",
+            "quarantine_hours",
+            "quarantine_action",
+            "policy",
+            "denied",
+            "on_violation",
+          ].includes(k),
+      );
+    assert.equal(new Set(scriptKeys).size, scriptKeys.length, `${example} duplicate script keys`);
+  }
+});
+
 test("Composite Lockfile - Generates, Writes, and Reads poly.lock", () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-lockfile-"));
   try {
@@ -176,5 +259,45 @@ test("Drift Detection - Detects out-of-band tampering and enforces zero-drift", 
     }, /FROZEN DRIFT ERROR/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Deno composite lock catches changes to and deletion of deno.lock", () => {
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "poly-deno-lock-"));
+  try {
+    const app = path.join(workspace, "app");
+    fs.mkdirSync(app);
+    fs.writeFileSync(path.join(workspace, "poly.toml"), '[workspace]\nmembers = ["app"]\n');
+    fs.writeFileSync(
+      path.join(app, "deno.jsonc"),
+      '{"imports":{"@std/path":"jsr:@std/path@^1.0.0"}}',
+    );
+    const lock = path.join(app, "deno.lock");
+    fs.writeFileSync(lock, '{"version":"5","specifiers":{"jsr:@std/path@^1.0.0":"1.0.0"}}');
+
+    const [member] = writeCompositeLockfile(workspace).members;
+    assert.equal(member.ecosystem, "jsr");
+    assert.equal(member.lockfile, "deno.lock");
+    assert.match(member.lockfileHash ?? "", /^sha256:[0-9a-f]{64}$/);
+    assert.equal(verifyCompositeLockfile(workspace).isDrifted, false);
+
+    fs.writeFileSync(lock, '{"version":"5","specifiers":{"jsr:@std/path@^1.0.0":"1.0.1"}}');
+    const modified = verifyCompositeLockfile(workspace);
+    assert.equal(modified.isDrifted, true);
+    assert.equal(modified.issues[0].file, "deno.lock");
+    assert.notEqual(modified.issues[0].actualHash, member.lockfileHash);
+
+    fs.unlinkSync(lock);
+    assert.deepEqual(verifyCompositeLockfile(workspace).issues, [
+      {
+        memberPath: "app",
+        file: "deno.lock",
+        expectedHash: member.lockfileHash,
+        actualHash: "MISSING",
+        reason: "Native lockfile 'deno.lock' was removed.",
+      },
+    ]);
+  } finally {
+    fs.rmSync(workspace, { recursive: true, force: true });
   }
 });

@@ -110,8 +110,13 @@ runs:
           RUNNER_CMD=(poly)
         fi
 
-        mkdir -p "$INPUT_WORKING_DIR"
-        pushd "$INPUT_WORKING_DIR" >/dev/null
+        cd "$GITHUB_WORKSPACE"
+        case "$INPUT_WORKING_DIR" in
+          /*) WORKSPACE_DIR="$INPUT_WORKING_DIR" ;;
+          *) WORKSPACE_DIR="$GITHUB_WORKSPACE/$INPUT_WORKING_DIR" ;;
+        esac
+        mkdir -p "$WORKSPACE_DIR"
+        pushd "$WORKSPACE_DIR" >/dev/null
 
         "${RUNNER_CMD[@]}" "${CMD_PARTS[@]}" "${FLAGS[@]}" "${EXTRA_PARTS[@]}"
         EXIT_CODE=$?

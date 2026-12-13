@@ -1,0 +1,8 @@
+name = "typescript-rust-template"
+version = "0.1.0"
+
+[workspace]
+members = ["apps/cli", "crates/core"]
+
+[scripts]
+verify = { parallel = ["cli:test", "core:test"] }

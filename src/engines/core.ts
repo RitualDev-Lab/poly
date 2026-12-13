@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { EngineAdapter } from "./declarative.js";
 import { GoEngine } from "./go.js";
 import { NodeEngine } from "./node.js";
@@ -87,7 +89,29 @@ export const pypiAdapter: EngineAdapter = {
   defaultCli: "uv",
   supportedClis: ["uv", "poetry", "pipenv", "pip"],
   createEngine: (ctx) => new PythonEngine(ctx),
-  resolveScriptCommand: (script) => ["python", ["-m", script]],
+  resolveScriptCommand: (script, ctx) => {
+    const dir = ctx?.cwd || process.cwd();
+    if (ctx?.manifest === "pyproject.toml" || fs.existsSync(path.join(dir, "pyproject.toml"))) {
+      // Prefer the member's .venv (created by `uv sync`/`poly sync`) so
+      // [tool.poly.scripts] commands can import installed dependencies
+      // without requiring the caller to activate a virtualenv first.
+      const venvPython = [
+        path.join(dir, ".venv", "Scripts", "python.exe"),
+        path.join(dir, ".venv", "bin", "python"),
+      ].find((candidate) => fs.existsSync(candidate));
+      const runner = [
+        "import os,pathlib,subprocess,sys,tomllib",
+        "data=tomllib.loads(pathlib.Path('pyproject.toml').read_text())",
+        "command=data.get('tool',{}).get('poly',{}).get('scripts',{}).get(sys.argv[1])",
+        "sys.exit('No matching [tool.poly.scripts] entry: '+sys.argv[1]) if command is None else None",
+        "env=dict(os.environ);env['PATH']=str(pathlib.Path(sys.executable).parent)+os.pathsep+env.get('PATH','')",
+        "result=subprocess.run(command,shell=True,env=env)",
+        "sys.exit(result.returncode)",
+      ].join(";");
+      return [venvPython ?? "python", ["-c", runner, script]];
+    }
+    return ["python", ["-m", script]];
+  },
   injectRegistryEnv: (endpoint, env) => {
     env.UV_INDEX_URL = endpoint.url;
     env.PIP_INDEX_URL = endpoint.url;

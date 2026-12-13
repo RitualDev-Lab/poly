@@ -18,9 +18,13 @@
 
 ### 10-Second AI Agent & Supply-Chain Security Demo (No Clone Required)
 
+- **Supported Runtimes & Platforms:** Node.js `>= 20.0.0` (`@ritualdev-lab/poly`), Python `>= 3.9` (`poly-build`), Linux, macOS, and Windows across 60 package ecosystems.
+- **Run vs Install:** Run once with `npx -y @ritualdev-lab/poly ...` / `uvx poly-build ...`, or install globally (`npm i -g @ritualdev-lab/poly` / `pip install poly-build`). Minimal config (`poly.toml`): `ecosystems = ["npm", "pypi"]`.
+
 ```bash
-# 1. Agent-safe dependency install: ~80% fewer LLM tokens + 24h quarantine + sandbox
+# 1. Agent-safe dependency install: compact JSON + 24h quarantine + sandbox
 npx -y @ritualdev-lab/poly agent add npm:zod
+# Expected output: {"status":"ok","added":"npm:zod","quarantine":"passed","tokensSaved":"~80%"}
 
 # 2. Check package age, 24-hour quarantine status & copyleft license firewall
 npx -y @ritualdev-lab/poly firewall check pypi:fastapi --agent
@@ -60,9 +64,17 @@ npx -y @ritualdev-lab/poly list --json
 npx -y @ritualdev-lab/poly run dev
 ```
 
+**The one-command aha — fresh mixed Node + Python repo:**
+
+```bash
+cd examples/polyglot-playground   # or your own repo with a poly.toml
+npx -y @ritualdev-lab/poly sync && npx -y @ritualdev-lab/poly lock --verify && npx -y @ritualdev-lab/poly install --frozen
+# Expected: members install via their native managers, one composite poly.lock is written and verified, zero config.
+```
+
 ---
 
-## Why AI Agents & Security Teams Use `poly`
+## Features: Why AI Agents & Security Teams Use `poly`
 
 Autonomous coding agents (**Claude Code, Cursor, Windsurf, Devin, Codex**) waste context reading verbose progress bars, guess subfolder test/dev commands in polyglot repos, and run dangerous install hooks. `poly` acts as a thin, zero-dependency orchestration & security boundary above native tools (`uv`, `pnpm`, `bun`, `cargo`, `go`):
 
@@ -70,7 +82,7 @@ Autonomous coding agents (**Claude Code, Cursor, Windsurf, Devin, Codex**) waste
 2. **24-Hour Quarantine Cooldown & Pre-Install Sandbox**: Automatically halts releases published `<24h` ago (rolling back to mature releases or blocking with `QUARANTINE_VIOLATION`), inspects npm `postinstall`, PyPI `sdist` (`setup.py`), Cargo `build.rs`, and RubyGems extensions pre-install, and enforces license denylists (`GPL`, `AGPL`, `SSPL`).
 3. **Incremental Cross-Stack Task Graph (`poly run`) & `poly.lock`**: Computes SHA-256 composite lockfiles across languages and replays unchanged TypeScript/Python/Rust/Go tasks in milliseconds locally or via [`poly-cloud-api`](https://github.com/RitualDev-Lab/poly-cloud-api).
 
-### Why Poly vs Turborepo, Nx, & Bazel?
+## Comparison: Poly vs Turborepo, Nx, & Bazel
 
 | Capability                                             |     Poly (`@ritualdev-lab/poly`)     |    Turborepo     |          Nx          |          Bazel          |
 | :----------------------------------------------------- | :----------------------------------: | :--------------: | :------------------: | :---------------------: |
@@ -117,7 +129,32 @@ pip install poly-build
     command: "lock --verify"
 ```
 
-Or use [RitualDev-Lab/setup-poly](https://github.com/marketplace/actions/setup-poly) (`uses: RitualDev-Lab/setup-poly@v1`) across multi-step workflows.
+Or use [RitualDev-Lab/setup-poly](https://github.com/marketplace/actions/setup-poly) across multi-step workflows — copy-paste:
+
+```yaml
+steps:
+  - uses: actions/checkout@v4
+
+  - uses: RitualDev-Lab/setup-poly@v1
+    with:
+      version: "latest"
+      cache: "true"
+      cache-dependency-path: "poly.lock"
+
+  - name: Frozen install + lock verification
+    run: |
+      poly install --frozen
+      poly lock --verify
+
+  - name: Audit cross-stack vulnerabilities and save SARIF
+    run: poly audit --fail-on high --format sarif --output poly-security.sarif
+```
+
+### Start from a template, or migrate an existing repo
+
+- **Ready-to-clone templates:** [`examples/nextjs-fastapi-template`](examples/nextjs-fastapi-template) (Next.js + FastAPI) · [`examples/typescript-rust-template`](examples/typescript-rust-template) (TypeScript + Rust) · [`examples/polyglot-playground`](examples/polyglot-playground) (all three) — each runs `poly sync → poly lock --verify → poly audit → poly install --frozen → poly run verify` from a fresh checkout.
+- **Migrating npm/pnpm + poetry/uv repos:** see [`docs/MIGRATION.md`](docs/MIGRATION.md) — additive only, outputs a shareable `poly.lock` + `poly audit --json` report, and rolls back by deleting `poly.toml`/`poly.lock`.
+- **Shell completions** (bash/zsh/fish/PowerShell): `poly completion <shell>` — persist instructions in [`docs/CLI_REFERENCE.md`](docs/CLI_REFERENCE.md#shell-completions).
 
 ---
 
@@ -145,7 +182,7 @@ Or use [RitualDev-Lab/setup-poly](https://github.com/marketplace/actions/setup-p
 
 ---
 
-## Core AI Agent, Firewall & Workspace Workflows
+## Configuration & Workspace Workflows (`poly.toml`)
 
 See [`docs/CLI_REFERENCE.md`](docs/CLI_REFERENCE.md) for all commands (`add`, `remove`, `outdated`, `upgrade`, `docker`, `attest`, `cache`, `login`, `completion`, `mcp` JSON-RPC examples).
 

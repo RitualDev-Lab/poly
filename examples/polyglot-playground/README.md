@@ -35,3 +35,17 @@ npx -y @ritualdev-lab/poly run dev --filter web
 ```
 
 The API and Rust examples intentionally remain minimal. Extend their member scripts to match your own service commands.
+
+## Optional Go gateway
+
+Poly discovers `services/gateway` as a fourth workspace member. To try it in
+an environment with Go 1.22 or later, start it in a separate terminal:
+
+```bash
+cd services/gateway
+go run .
+```
+
+Run `curl http://127.0.0.1:8081/health` to check the gateway. It returns
+`{"status":"ok"}`. Set `PORT` to use a different loopback port. The default
+playground tasks still run with the original three runtimes.

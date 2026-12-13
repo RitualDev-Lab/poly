@@ -104,6 +104,7 @@ test("Polyglot example is discoverable as Node, Python, and Rust with executable
       ["apps/web", "npm"],
       ["crates/core", "cargo"],
       ["services/api", "pypi"],
+      ["services/gateway", "go"],
     ].sort(),
   );
   const api = members.find((member) => member.relativeDir === "services/api");

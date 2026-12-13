@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { BaseEngine } from "../src/engines/base.js";
+import { CORE_ADAPTERS } from "../src/engines/core.js";
 import { GoEngine } from "../src/engines/go.js";
 import { NodeEngine } from "../src/engines/node.js";
 import { PythonEngine } from "../src/engines/python.js";
@@ -232,4 +236,46 @@ test("BaseEngine - Preserves literal shell metacharacters without shell:true and
     { silent: true },
   );
   assert.notEqual(sigRes.exitCode, 0);
+});
+
+test("PyPI adapter - [tool.poly.scripts] runner prefers the member .venv interpreter", () => {
+  const adapter = CORE_ADAPTERS.find((a) => a.ecosystem === "pypi");
+  assert.ok(adapter?.resolveScriptCommand);
+  const resolve = adapter.resolveScriptCommand;
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-pypi-venv-"));
+  try {
+    fs.writeFileSync(path.join(tmpDir, "pyproject.toml"), '[project]\nname = "api"\n');
+    const [plainCmd] = resolve("test", { cwd: tmpDir, manifest: "pyproject.toml" });
+    assert.equal(plainCmd, "python");
+
+    const venvBin = process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"];
+    const venvPython = path.join(tmpDir, ".venv", ...venvBin);
+    fs.mkdirSync(path.dirname(venvPython), { recursive: true });
+    fs.writeFileSync(venvPython, "");
+    const [venvCmd, venvArgs] = resolve("test", { cwd: tmpDir, manifest: "pyproject.toml" });
+    assert.equal(venvCmd, venvPython);
+    // The inner shell command must inherit the venv bin dir on PATH.
+    assert.match(venvArgs[1] ?? "", /sys\.executable/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("PyPI descriptor stub - resolves [tool.poly.scripts] instead of python -m <script>", async () => {
+  const { LANGUAGE_DESCRIPTORS } = await import("../src/engines/descriptors/languages.js");
+  const descriptor = LANGUAGE_DESCRIPTORS.find((d) => d.meta.ecosystem === "pypi");
+  assert.ok(descriptor?.meta.resolveScriptCommand);
+  const resolve = descriptor.meta.resolveScriptCommand;
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-pypi-stub-"));
+  try {
+    fs.writeFileSync(path.join(tmpDir, "pyproject.toml"), '[project]\nname = "api"\n');
+    const [cmd, args] = resolve("test", { cwd: tmpDir, manifest: "pyproject.toml" });
+    assert.equal(cmd, "python");
+    assert.equal(args[0], "-c");
+    assert.match(args[1] ?? "", /tool/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

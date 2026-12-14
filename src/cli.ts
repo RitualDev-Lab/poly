@@ -33,6 +33,7 @@ const WORKSPACE_COMMANDS = new Set([
   "registry",
   "doctor",
   "init",
+  "migrate",
   "setup-mcp",
   "completion",
   "__complete",

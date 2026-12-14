@@ -1,5 +1,6 @@
 export * from "./attestation.js";
 export * from "./auditor.js";
+export * from "./check.js";
 export * from "./fixer.js";
 export * from "./licenses.js";
 export * from "./osv.js";

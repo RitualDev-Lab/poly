@@ -565,6 +565,64 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
       return true;
     }
 
+    case "migrate": {
+      const isWrite = args.includes("--write");
+      const isForce = args.includes("--force");
+      const isJsonOutput = isJson || formatRaw === "json";
+      const isMarkdownOutput = formatRaw === "markdown" || formatRaw === "md";
+      const outPath = getFlagVal("--output", "-o");
+      const { buildMigrationReport, formatMigrationMarkdown } = await import(
+        "../migration/migrator.js"
+      );
+
+      const report = buildMigrationReport(cwd, { write: isWrite, force: isForce });
+
+      if (isJsonOutput) {
+        const jsonStr = JSON.stringify(report, null, 2);
+        if (outPath) {
+          fs.writeFileSync(outPath, jsonStr, "utf-8");
+          logSuccess(`Exported JSON migration report to '${outPath}'`);
+        } else {
+          console.log(jsonStr);
+        }
+      } else if (isMarkdownOutput) {
+        const md = formatMigrationMarkdown(report);
+        if (outPath) {
+          fs.writeFileSync(outPath, md, "utf-8");
+          logSuccess(`Exported Markdown migration report to '${outPath}'`);
+        } else {
+          console.log(md);
+        }
+      } else {
+        logHeader("Analyzing workspace for Poly migration (npm/pnpm/poetry/uv -> poly)...");
+        console.log(
+          `Detected ${report.summary.totalMembers} member(s) across [${report.summary.ecosystems.join(", ") || "none"}] (${report.summary.legacyTools.join(", ") || "none"}).`,
+        );
+        for (const m of report.members) {
+          console.log(
+            `  • [${m.path}] ${m.detectedTool} (${m.manifest}${m.lockfile ? ` + ${m.lockfile}` : ""}) -> ${m.polyCommands.join(" | ")}`,
+          );
+        }
+        if (isWrite) {
+          logSuccess(
+            `Generated ${report.wroteFiles.join(", ") || "updated poly.lock"}. Run 'poly check --frozen --output poly-report.json' next.`,
+          );
+        } else {
+          console.log(
+            "\nDry-run preview. Re-run with 'poly migrate --write --output poly-migration-report.md' to write poly.toml, poly.lock, and a shareable report.",
+          );
+        }
+        if (outPath) {
+          const content = outPath.endsWith(".json")
+            ? JSON.stringify(report, null, 2)
+            : formatMigrationMarkdown(report);
+          fs.writeFileSync(outPath, content, "utf-8");
+          logSuccess(`Saved migration report to '${outPath}'`);
+        }
+      }
+      return true;
+    }
+
     case "setup-mcp": {
       const isJsonOutput = isJson || formatRaw === "json" || isAgent;
       const clientFilter = getFlagVal("--client") ?? getFlagVal("--clients") ?? positionalArgs[0];

@@ -25,7 +25,8 @@
     "test": "tsx --test",
     "lint": "biome check .",
     "format": "biome format --write .",
-    "check": "biome check ."
+    "check": "biome check .",
+    "verify:pack": "npm run build && npm test && npm pack --dry-run"
   },
   "keywords": [
     "polyglot",

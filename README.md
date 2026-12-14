@@ -34,6 +34,12 @@ npx -y @ritualdev-lab/poly setup-mcp
 
 # 4. Diagnose all local runtimes & auto-fix toolchain hints
 npx -y @ritualdev-lab/poly doctor --fix
+
+# 5. Zero-config cross-stack audit + lockfile check (shareable Markdown/SARIF report)
+npx -y @ritualdev-lab/poly check --format markdown --output poly-report.md
+
+# 6. Auto-generate poly.toml + poly.lock for any existing npm/pnpm/uv/poetry repo
+npx -y @ritualdev-lab/poly migrate --write --output MIGRATION_REPORT.md
 ```
 
 To preview the Poly MCP entry in Zed without writing to settings, run

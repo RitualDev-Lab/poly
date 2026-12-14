@@ -6,7 +6,7 @@ interface Token {
 
 function jsoncTokens(source: string): { json: string; tokens: Token[] } {
   const pattern =
-    /"(?:\\[\s\S]|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|[{}\[\],:]|[^ \t\r\n{}\[\],:"/]+/g;
+    /"(?:\\[\s\S]|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|[{}[\],:]|[^ \t\r\n{}[\],:"/]+/g;
   const tokens: Token[] = [];
   const masked = source.split("");
   for (const match of source.matchAll(pattern)) {

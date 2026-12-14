@@ -149,10 +149,10 @@ jobs:
 
           # 1. Test zero-config mixed Node + Python repo without poly.toml or poly.lock
           mkdir -p /tmp/fresh-mixed/apps/web /tmp/fresh-mixed/services/api
-          printf '{"name":"fresh-web","dependencies":{"zod":"3.24.2"}}\n' > /tmp/fresh-mixed/apps/web/package.json
-          printf '{"name":"fresh-web","lockfileVersion":3,"packages":{"":{"version":"1.0.0"},"node_modules/zod":{"version":"3.24.2"}}}\n' > /tmp/fresh-mixed/apps/web/package-lock.json
-          printf '[project]\nname = "fresh-api"\nversion = "0.1.0"\ndependencies = ["fastapi==0.115.6"]\n' > /tmp/fresh-mixed/services/api/pyproject.toml
-          printf 'fastapi==0.115.6\n' > /tmp/fresh-mixed/services/api/requirements.txt
+          printf '{"name":"fresh-web","dependencies":{"zod":"4.6.7"}}\n' > /tmp/fresh-mixed/apps/web/package.json
+          printf '{"name":"fresh-web","lockfileVersion":3,"packages":{"":{"version":"1.0.0"},"node_modules/zod":{"version":"4.6.7"}}}\n' > /tmp/fresh-mixed/apps/web/package-lock.json
+          printf '[project]\nname = "fresh-api"\nversion = "0.1.0"\ndependencies = ["uvicorn==0.34.0"]\n' > /tmp/fresh-mixed/services/api/pyproject.toml
+          printf 'uvicorn==0.34.0\n' > /tmp/fresh-mixed/services/api/requirements.txt
 
           cd /tmp/fresh-mixed
           poly check --offline --output /tmp/fresh-report.json

@@ -1,0 +1,11 @@
+{
+  "name": "@template/ts-app",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "zod": "3.24.2"
+  }
+}

@@ -127,6 +127,22 @@ export function parseSimplePolyToml(content: string): WorkspaceConfig {
         const matches = val.match(/["']([^"']+)["']/g);
         if (matches) config.security.licenses.denied = matches.map((m) => m.replace(/["']/g, ""));
       }
+    } else if (currentSection === "policy") {
+      const cfg = config as WorkspaceConfig & {
+        policy?: { denied_licenses?: string[]; allowed_licenses?: string[]; fail_on_cve?: string };
+      };
+      if (!cfg.policy) cfg.policy = {};
+      if (key === "denied_licenses") {
+        const matches = val.match(/["']([^"']+)["']/g);
+        if (matches) cfg.policy.denied_licenses = matches.map((m) => m.replace(/["']/g, ""));
+      }
+      if (key === "allowed_licenses") {
+        const matches = val.match(/["']([^"']+)["']/g);
+        if (matches) cfg.policy.allowed_licenses = matches.map((m) => m.replace(/["']/g, ""));
+      }
+      if (key === "fail_on_cve") {
+        cfg.policy.fail_on_cve = val.replace(/["']/g, "");
+      }
     }
   }
 
@@ -139,13 +155,35 @@ export function parseSimplePolyToml(content: string): WorkspaceConfig {
   return config;
 }
 
+const AUTO_DISCOVER_PARENTS = new Set([
+  "apps",
+  "services",
+  "packages",
+  "libs",
+  "backend",
+  "frontend",
+  "crates",
+]);
+const SKIP_AUTO_DIRS = new Set([
+  "node_modules",
+  "dist",
+  "build",
+  "target",
+  ".venv",
+  "venv",
+  "__pycache__",
+  ".next",
+]);
+
 /**
- * Expands glob members and discovers all polyglot workspace projects
+ * Expands glob members and discovers all polyglot workspace projects.
+ * Supports multi-ecosystem directories (e.g., root package.json + pyproject.toml)
+ * and standard nested monorepo roots (apps/*, services/*, packages/*, crates/*) zero-config.
  */
 export function resolveWorkspaceMembers(workspaceDir: string): ResolvedMember[] {
   const config = loadWorkspaceConfig(workspaceDir);
   const resolved: ResolvedMember[] = [];
-  const seenPaths = new Set<string>();
+  const seenMemberKeys = new Set<string>();
 
   if (config && config.members.length > 0) {
     for (const memberPattern of config.members) {
@@ -156,25 +194,43 @@ export function resolveWorkspaceMembers(workspaceDir: string): ResolvedMember[] 
           for (const entry of entries) {
             if (entry.isDirectory()) {
               const fullPath = path.join(parentDir, entry.name);
-              addMemberIfContextFound(fullPath, workspaceDir, resolved, seenPaths);
+              addMemberIfContextFound(fullPath, workspaceDir, resolved, seenMemberKeys);
             }
           }
         }
       } else {
         const fullPath = path.join(workspaceDir, memberPattern);
-        addMemberIfContextFound(fullPath, workspaceDir, resolved, seenPaths);
+        addMemberIfContextFound(fullPath, workspaceDir, resolved, seenMemberKeys);
       }
     }
   } else {
-    // Auto-discover mode: walk top-level subdirectories
-    const entries = fs.readdirSync(workspaceDir, { withFileTypes: true });
-    // Also check root itself
-    addMemberIfContextFound(workspaceDir, workspaceDir, resolved, seenPaths);
+    // Zero-config auto-discover mode: inspect root + top-level dirs + standard nested container folders
+    addMemberIfContextFound(workspaceDir, workspaceDir, resolved, seenMemberKeys);
 
+    const entries = fs.readdirSync(workspaceDir, { withFileTypes: true });
     for (const entry of entries) {
-      if (entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "node_modules") {
-        const fullPath = path.join(workspaceDir, entry.name);
-        addMemberIfContextFound(fullPath, workspaceDir, resolved, seenPaths);
+      if (!entry.isDirectory() || entry.name.startsWith(".") || SKIP_AUTO_DIRS.has(entry.name)) {
+        continue;
+      }
+      const fullPath = path.join(workspaceDir, entry.name);
+      addMemberIfContextFound(fullPath, workspaceDir, resolved, seenMemberKeys);
+
+      if (AUTO_DISCOVER_PARENTS.has(entry.name)) {
+        try {
+          const nested = fs.readdirSync(fullPath, { withFileTypes: true });
+          for (const sub of nested) {
+            if (sub.isDirectory() && !sub.name.startsWith(".") && !SKIP_AUTO_DIRS.has(sub.name)) {
+              addMemberIfContextFound(
+                path.join(fullPath, sub.name),
+                workspaceDir,
+                resolved,
+                seenMemberKeys,
+              );
+            }
+          }
+        } catch {
+          // Ignore unreadable subdirs
+        }
       }
     }
   }
@@ -186,18 +242,23 @@ function addMemberIfContextFound(
   fullPath: string,
   workspaceDir: string,
   resolved: ResolvedMember[],
-  seenPaths: Set<string>,
+  seenMemberKeys: Set<string>,
 ): void {
-  if (seenPaths.has(fullPath) || !fs.existsSync(fullPath)) {
+  if (!fs.existsSync(fullPath)) {
     return;
   }
 
   const contexts = detectContexts(fullPath);
-  const localContext = contexts.find((c) => c.distance === 0);
-  if (localContext) {
-    seenPaths.add(fullPath);
-    let rel = path.relative(workspaceDir, fullPath).replace(/\\/g, "/");
-    if (!rel) rel = ".";
+  const localContexts = contexts.filter((c) => c.distance === 0);
+  if (localContexts.length === 0) return;
+
+  let rel = path.relative(workspaceDir, fullPath).replace(/\\/g, "/");
+  if (!rel) rel = ".";
+
+  for (const localContext of localContexts) {
+    const key = `${fullPath}::${localContext.manifestFile}`;
+    if (seenMemberKeys.has(key)) continue;
+    seenMemberKeys.add(key);
 
     resolved.push({
       relativeDir: rel,

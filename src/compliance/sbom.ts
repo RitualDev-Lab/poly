@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { engineRegistry } from "../engines/registry.js";
+import { POLY_VERSION } from "../version.js";
 import { readCompositeLockfile } from "../workspace/lockfile.js";
 import { LicenseAuditor } from "./licenses.js";
 import type { SbomOptions } from "./types.js";
@@ -70,7 +71,7 @@ export class SbomGenerator {
           {
             vendor: "RitualDev Lab",
             name: "poly",
-            version: "0.1.0",
+            version: POLY_VERSION,
           },
         ],
         component: {
@@ -122,7 +123,7 @@ export class SbomGenerator {
       documentNamespace: `https://ritualdev.in/spdx/${name}-${version}-${Date.now()}`,
       creationInfo: {
         created: new Date().toISOString(),
-        creators: ["Tool: poly-0.1.0", "Organization: RitualDev Lab"],
+        creators: [`Tool: poly-${POLY_VERSION}`, "Organization: RitualDev Lab"],
       },
       packages: [
         {

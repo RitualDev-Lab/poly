@@ -7,6 +7,7 @@ import type {
   Ecosystem,
   MemberLockSnapshot,
 } from "../types.js";
+import { POLY_VERSION } from "../version.js";
 import { resolveWorkspaceMembers } from "./config.js";
 import { computeFileHash, extractDirectDependencies } from "./crypto.js";
 
@@ -43,15 +44,15 @@ export function generateCompositeLockfile(workspaceDir: string): CompositeLockfi
     });
   }
 
-  // Sort member paths deterministically
-  snapshots.sort((a, b) => a.path.localeCompare(b.path));
+  // Sort member paths deterministically (then by ecosystem for multi-ecosystem directories)
+  snapshots.sort((a, b) => a.path.localeCompare(b.path) || a.ecosystem.localeCompare(b.ecosystem));
 
   return {
     meta: {
       schemaVersion: SCHEMA_VERSION,
       hashAlgorithm: HASH_ALGO,
       generatedAt: new Date().toISOString(),
-      generatedBy: "poly v0.1.0",
+      generatedBy: `poly v${POLY_VERSION}`,
     },
     engines: [{ name: "node" }, { name: "python" }, { name: "rust" }, { name: "go" }],
     members: snapshots,
@@ -208,11 +209,13 @@ export function verifyCompositeLockfile(workspaceDir: string): DriftReport {
   const currentSnapshot = generateCompositeLockfile(workspaceDir);
   const lockMap = new Map<string, MemberLockSnapshot>();
   for (const m of existingLock.members) {
-    lockMap.set(m.path, m);
+    lockMap.set(`${m.path}::${m.ecosystem || ""}`, m);
   }
 
   for (const current of currentSnapshot.members) {
-    const locked = lockMap.get(current.path);
+    const locked =
+      lockMap.get(`${current.path}::${current.ecosystem}`) ??
+      existingLock.members.find((m) => m.path === current.path && !m.ecosystem);
     if (!locked) {
       issues.push({
         memberPath: current.path,
@@ -257,7 +260,11 @@ export function verifyCompositeLockfile(workspaceDir: string): DriftReport {
 
   // Check for deleted members
   for (const locked of existingLock.members) {
-    if (!currentSnapshot.members.some((c) => c.path === locked.path)) {
+    if (
+      !currentSnapshot.members.some(
+        (c) => c.path === locked.path && (!locked.ecosystem || c.ecosystem === locked.ecosystem),
+      )
+    ) {
       issues.push({
         memberPath: locked.path,
         file: locked.manifest,

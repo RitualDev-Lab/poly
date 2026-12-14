@@ -23,6 +23,8 @@ COMMANDS:
   list, ls            List all workspace members and direct dependencies (--json for compact)
   detect              Detect and inspect ecosystems, manifests, and primary context (--json for compact)
   lock                Manage or verify composite 'poly.lock'
+  check               Zero-config audit + frozen lockfile + 24h quarantine check (outputs report)
+  migrate [--write]   Inspect npm/pnpm/poetry/uv workspace and emit poly.toml + poly.lock + report
   audit               Scan dependencies across all ecosystems for known security vulnerabilities (OSV)
   fix [--dry-run]     Automatically patch vulnerabilities discovered during audit
   license             Audit license compliance and detect copyleft contamination risks (GPL/AGPL)
@@ -59,6 +61,8 @@ OPTIONS:
   --branch, -b <name> Branch name for cache operations (default: current git branch)
   --all               Operate across all detected ecosystems in parallel / purge all branches
   --silent, -s        Suppress detailed subprocess stdout logs
+  --offline           Skip live registry quarantine lookups (air-gapped verification)
+  --write             Write generated poly.toml / poly.lock / report artifacts to disk
   -h, --help          Show this help message
   -v, --version       Show poly version
 
@@ -123,6 +127,7 @@ const FLAG_NAMES_WITH_VALUES = new Set([
   "--allow-scripts",
   "--client",
   "--clients",
+  "--template",
 ]);
 
 export function parseCliContext(args: string[]): CliContext {

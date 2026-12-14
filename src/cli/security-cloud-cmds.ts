@@ -24,6 +24,88 @@ export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean>
   } = ctx;
 
   switch (command) {
+    case "check": {
+      const isJsonOutput = isJson || formatRaw === "json";
+      const isMarkdownOutput = formatRaw === "markdown" || formatRaw === "md";
+      const isSarifOutput = formatRaw === "sarif";
+      const isOffline = args.includes("--offline") || process.env.POLY_AIR_GAPPED === "1";
+
+      if (!isJsonOutput && !isSarifOutput && !isMarkdownOutput) {
+        logHeader(
+          "Executing zero-config cross-stack verification (audit + lockfile + quarantine)...",
+        );
+      }
+
+      const { formatUnifiedCheckMarkdown, generateSarifReport, runUnifiedWorkspaceCheck } =
+        await import("../compliance/index.js");
+      const report = await runUnifiedWorkspaceCheck(cwd, {
+        failOn: failOnRaw,
+        frozen: ctx.isFrozen,
+        offline: isOffline,
+        allowUntested,
+      });
+
+      if (isSarifOutput) {
+        const sarif = generateSarifReport(report.audit);
+        if (outputFile) {
+          fs.writeFileSync(outputFile, sarif, "utf-8");
+          logSuccess(`Exported SARIF verification report to '${outputFile}'`);
+        } else {
+          console.log(sarif);
+        }
+      } else if (isMarkdownOutput) {
+        const md = formatUnifiedCheckMarkdown(report);
+        if (outputFile) {
+          fs.writeFileSync(outputFile, md, "utf-8");
+          logSuccess(`Exported Markdown verification report to '${outputFile}'`);
+        } else {
+          console.log(md);
+        }
+      } else if (isJsonOutput) {
+        const jsonStr = JSON.stringify(report, null, 2);
+        if (outputFile) {
+          fs.writeFileSync(outputFile, jsonStr, "utf-8");
+          logSuccess(`Exported JSON verification report to '${outputFile}'`);
+        } else {
+          console.log(jsonStr);
+        }
+      } else {
+        const ecoLabel =
+          report.ecosystemsDetected.length > 0 ? report.ecosystemsDetected.join(", ") : "none";
+        console.log(
+          `Ecosystems: ${ecoLabel} | Members: ${report.members.length} | Packages audited: ${report.audit.scannedPackages} (${report.durationMs}ms)`,
+        );
+        console.log(
+          `  • Vulnerability Audit (OSV):  ${report.audit.hasFailure ? "\x1b[31mFAIL\x1b[0m" : "\x1b[32mPASS\x1b[0m"} (${report.audit.totalFindings} finding(s))`,
+        );
+        console.log(
+          `  • Frozen / Lockfile Parity:   ${report.lockfile.driftDetected ? "\x1b[31mFAIL\x1b[0m" : "\x1b[32mPASS\x1b[0m"} (poly.lock: ${report.lockfile.hasCompositeLockfile ? "present" : "missing"}, missing native: ${report.lockfile.missingNativeLockfiles})`,
+        );
+        console.log(
+          `  • 24h Quarantine & License:   ${report.quarantine.blockedCount > 0 ? "\x1b[31mFAIL\x1b[0m" : "\x1b[32mPASS\x1b[0m"} (checked: ${report.quarantine.checkedCount}, blocked: ${report.quarantine.blockedCount}${report.quarantine.skippedOffline ? ", offline" : ""})`,
+        );
+
+        if (outputFile) {
+          const content = outputFile.endsWith(".md")
+            ? formatUnifiedCheckMarkdown(report)
+            : JSON.stringify(report, null, 2);
+          fs.writeFileSync(outputFile, content, "utf-8");
+          logSuccess(`Saved reproducible verification report to '${outputFile}'`);
+        }
+
+        if (report.passed) {
+          logSuccess("Zero-config cross-stack check passed.");
+        } else {
+          logError("Zero-config cross-stack check failed.");
+        }
+      }
+
+      if (!report.passed) {
+        process.exit(1);
+      }
+      return true;
+    }
+
     case "audit": {
       const isJsonOutput = isJson || formatRaw === "json";
       if (!isJsonOutput) {

@@ -91,6 +91,7 @@ export class CrossStackAuditor {
     for (const target of scanTargets) {
       this.parsePackageLockJson(target.dir, target.memberPath, addDep);
       this.parsePnpmLockYaml(target.dir, target.memberPath, addDep);
+      this.parseYarnLock(target.dir, target.memberPath, addDep);
       this.parsePackageJson(target.dir, target.memberPath, addDep);
       this.parseCargoLock(target.dir, target.memberPath, addDep);
       this.parseCargoToml(target.dir, target.memberPath, addDep);
@@ -98,6 +99,8 @@ export class CrossStackAuditor {
       this.parseGoMod(target.dir, target.memberPath, addDep);
       this.parseRequirementsTxt(target.dir, target.memberPath, addDep);
       this.parseUvLock(target.dir, target.memberPath, addDep);
+      this.parsePoetryLock(target.dir, target.memberPath, addDep);
+      this.parsePyprojectToml(target.dir, target.memberPath, addDep);
     }
 
     // 2. Complement with poly.lock entries (for ecosystems/versions recorded there)
@@ -118,12 +121,21 @@ export class CrossStackAuditor {
                 memberPath: member.path,
               });
             } else {
-              addDep({
-                name: rest,
-                ecosystem,
-                version: "latest",
-                memberPath: member.path,
-              });
+              const bareName = rest.split(/(?:===|==|>=|<=|~=|!=|\[)/)[0].trim();
+              const hasPinned = Array.from(dedup.values()).some(
+                (existing) =>
+                  existing.ecosystem === ecosystem &&
+                  existing.name.toLowerCase() === bareName.toLowerCase() &&
+                  existing.memberPath === member.path,
+              );
+              if (!hasPinned) {
+                addDep({
+                  name: bareName || rest,
+                  ecosystem,
+                  version: "latest",
+                  memberPath: member.path,
+                });
+              }
             }
           }
         }
@@ -255,6 +267,95 @@ export class CrossStackAuditor {
 
   private parseUvLock(dir: string, memberPath: string, add: (d: ScannedDependency) => void) {
     this.parseTomlPackageBlocks(path.join(dir, "uv.lock"), "pypi", memberPath, add);
+  }
+
+  private parsePoetryLock(dir: string, memberPath: string, add: (d: ScannedDependency) => void) {
+    this.parseTomlPackageBlocks(path.join(dir, "poetry.lock"), "pypi", memberPath, add);
+  }
+
+  private parsePyprojectToml(
+    dir: string,
+    memberPath: string,
+    add: (d: ScannedDependency) => void,
+  ): void {
+    const file = path.join(dir, "pyproject.toml");
+    if (!fs.existsSync(file)) return;
+    try {
+      const content = fs.readFileSync(file, "utf-8");
+      // PEP 621 arrays: dependencies = ["fastapi>=0.115.0", "uvicorn[standard]==0.32.0"]
+      for (const arrMatch of content.matchAll(
+        /(?:dependencies|optional-dependencies\.[A-Za-z0-9_-]+)\s*=\s*\[([\s\S]*?)\]/g,
+      )) {
+        for (const itemMatch of arrMatch[1].matchAll(/["']([^"']+)["']/g)) {
+          const spec = itemMatch[1].split(";")[0].trim();
+          const m = spec.match(
+            /^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?\s*(?:===|==|>=|<=|~=|!=)\s*([^;,\s]+)/,
+          );
+          if (m) {
+            add({ name: m[1], ecosystem: "pypi", version: m[2], memberPath });
+          }
+        }
+      }
+      // Poetry style: [tool.poetry.dependencies] pkg = "^1.2.3"
+      const poetryBlocks = content.match(
+        /\[tool\.poetry(?:\.group\.[A-Za-z0-9_-]+)?\.(?:dev-)?dependencies\]([\s\S]*?)(?=\n\[|$)/g,
+      );
+      if (poetryBlocks) {
+        for (const sec of poetryBlocks) {
+          for (const line of sec.split(/\r?\n/)) {
+            const simple = line.match(/^\s*([A-Za-z0-9_.-]+)\s*=\s*"([^"]+)"/);
+            const obj = line.match(/^\s*([A-Za-z0-9_.-]+)\s*=\s*{[^}]*version\s*=\s*"([^"]+)"/);
+            const m = obj ?? simple;
+            if (m && m[1].toLowerCase() !== "python") {
+              add({
+                name: m[1],
+                ecosystem: "pypi",
+                version: m[2].replace(/^[~^>=<\s]+/, ""),
+                memberPath,
+              });
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore parse error
+    }
+  }
+
+  private parseYarnLock(
+    dir: string,
+    memberPath: string,
+    add: (d: ScannedDependency) => void,
+  ): void {
+    const file = path.join(dir, "yarn.lock");
+    if (!fs.existsSync(file)) return;
+    try {
+      const lines = fs.readFileSync(file, "utf-8").split(/\r?\n/);
+      let currentNames: string[] = [];
+      for (const line of lines) {
+        if (!line.startsWith(" ") && !line.startsWith("#") && line.trim().endsWith(":")) {
+          const header = line.trim().slice(0, -1);
+          currentNames = header
+            .split(",")
+            .map((part) => part.trim().replace(/^['"]|['"]$/g, ""))
+            .map((spec) => {
+              const idx = spec.indexOf("@", spec.startsWith("@") ? 1 : 0);
+              return idx > 0 ? spec.slice(0, idx) : "";
+            })
+            .filter(Boolean);
+        } else if (currentNames.length > 0) {
+          const verMatch = line.match(/^\s+version(?:\s+|:)\s*"([^"]+)"/);
+          if (verMatch?.[1]) {
+            for (const name of currentNames) {
+              add({ name, ecosystem: "npm", version: verMatch[1], memberPath });
+            }
+            currentNames = [];
+          }
+        }
+      }
+    } catch {
+      // Ignore parse error
+    }
   }
 
   private parseCargoToml(dir: string, memberPath: string, add: (d: ScannedDependency) => void) {

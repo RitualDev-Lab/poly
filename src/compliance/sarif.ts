@@ -1,3 +1,4 @@
+import { POLY_VERSION } from "../version.js";
 import type { AuditReport } from "./types.js";
 
 function advisoryUrl(id: string, reference?: string): string {
@@ -80,7 +81,7 @@ export function generateSarifReport(report: AuditReport): string {
         tool: {
           driver: {
             name: "poly",
-            version: "0.1.0",
+            version: POLY_VERSION,
             informationUri: "https://poly.ritualdev.in",
             rules,
           },

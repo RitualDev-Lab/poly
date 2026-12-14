@@ -122,3 +122,55 @@ jobs:
           curl -sSfL -o /tmp/gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           /tmp/gitleaks detect --source . --redact --no-banner
+
+  fresh-container-e2e:
+    name: Fresh Container Zero-Config E2E (node:22-bookworm-slim)
+    runs-on: ubuntu-latest
+    container:
+      image: node:22-bookworm-slim
+    steps:
+      - name: Install Python runtime and git inside clean container
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends python3 git ca-certificates && rm -rf /var/lib/apt/lists/*
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build and pack tarball in fresh container
+        run: |
+          npm ci
+          npm run build
+          npm pack --pack-destination /tmp/poly-pack
+
+      - name: Install packed CLI globally in clean environment and run mixed Node+Python E2E
+        run: |
+          npm install -g /tmp/poly-pack/*.tgz
+          poly --version
+
+          # 1. Test zero-config mixed Node + Python repo without poly.toml or poly.lock
+          mkdir -p /tmp/fresh-mixed/apps/web /tmp/fresh-mixed/services/api
+          printf '{"name":"fresh-web","dependencies":{"zod":"3.24.2"}}\n' > /tmp/fresh-mixed/apps/web/package.json
+          printf '{"name":"fresh-web","lockfileVersion":3,"packages":{"":{"version":"1.0.0"},"node_modules/zod":{"version":"3.24.2"}}}\n' > /tmp/fresh-mixed/apps/web/package-lock.json
+          printf '[project]\nname = "fresh-api"\nversion = "0.1.0"\ndependencies = ["fastapi==0.115.6"]\n' > /tmp/fresh-mixed/services/api/pyproject.toml
+          printf 'fastapi==0.115.6\n' > /tmp/fresh-mixed/services/api/requirements.txt
+
+          cd /tmp/fresh-mixed
+          poly check --offline --output /tmp/fresh-report.json
+          test -s /tmp/fresh-report.json
+          node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/fresh-report.json","utf8")); if(!r.passed || !r.ecosystemsDetected.includes("npm") || !r.ecosystemsDetected.includes("pypi")) process.exit(1);'
+
+          # 2. Test poly migrate --write -> poly check --frozen in fresh repo
+          poly migrate --write --output /tmp/fresh-migration.md
+          test -s poly.toml
+          test -s poly.lock
+          test -s /tmp/fresh-migration.md
+          poly check --frozen --offline
+
+          # 3. Verify ready-to-clone template + shell completions
+          cd "$GITHUB_WORKSPACE/templates/nextjs-fastapi"
+          poly check --frozen --offline --format markdown -o /tmp/template-report.md
+          grep -q "Poly Verification Report (PASS)" /tmp/template-report.md
+          poly completion bash > /tmp/poly.bash
+          poly completion zsh > /tmp/poly.zsh
+          poly completion fish > /tmp/poly.fish
+          poly completion powershell > /tmp/poly.ps1
+          test -s /tmp/poly.bash && test -s /tmp/poly.zsh && test -s /tmp/poly.fish && test -s /tmp/poly.ps1

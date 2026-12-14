@@ -49,6 +49,16 @@ export const POLY_COMMANDS: CommandDefinition[] = [
     aliases: ["ls"],
     description: "List workspace members and direct dependencies (--json for compact)",
   },
+  {
+    name: "check",
+    description:
+      "Zero-config audit, lockfile parity, and 24h quarantine gate across Node, Python, Rust, and Go",
+  },
+  {
+    name: "migrate",
+    description:
+      "Inspect npm/pnpm/poetry/uv manifests and emit poly.toml, poly.lock, and migration report",
+  },
   { name: "lock", description: "Manage or verify composite poly.lock cryptographic integrity" },
   {
     name: "audit",
@@ -123,16 +133,35 @@ export const POLY_FLAGS = [
   "--allow-scripts",
   "--allow-untested",
   "--no-quarantine",
+  "--offline",
   "--frozen",
   "--verify",
   "--check",
+  "--fix",
+  "--dry-run",
+  "--yes",
+  "-y",
+  "--write",
+  "--force",
+  "--no-cache",
+  "--ide",
+  "--mcp",
+  "--devcontainer",
+  "--template",
   "--fail-on",
+  "--fail-on-violation",
+  "--no-fail",
   "--format",
   "--client",
+  "--clients",
   "--json",
   "--output",
   "-o",
+  "--output-dir",
+  "--out",
   "--filter",
+  "--affected",
+  "--base",
   "--url",
   "-u",
   "--token",
@@ -154,6 +183,14 @@ export const POLY_FLAGS = [
 
 const SUBCOMMANDS = {
   agent: ["add", "install", "sync", "audit", "info", "status"],
+  check: ["--frozen", "--offline", "--json", "--format", "--fail-on", "--output"],
+  migrate: ["--write", "--force", "--json", "--format", "--output"],
+  lock: ["--verify", "--check", "--json"],
+  audit: ["--fail-on", "--format", "--json", "--output"],
+  fix: ["--dry-run", "--fail-on", "--json"],
+  sbom: ["--format", "--output"],
+  attest: ["keygen", "generate", "sign", "verify"],
+  doctor: ["--fix", "--dry-run", "--yes", "--json"],
   firewall: ["check"],
   sandbox: ["check"],
   "setup-mcp": ["--client"],
@@ -249,7 +286,7 @@ ${subcommands}
             return 0
             ;;
         which)
-            COMPREPLY=( $(compgen -W "npm pypi cargo go" -- "$cur") )
+            COMPREPLY=( $(compgen -W "${engineRegistry.listEcosystems().join(" ")}" -- "$cur") )
             return 0
             ;;
         run)
@@ -337,6 +374,11 @@ ${subcommands}
                     tasks=(\${(f)"$(poly __complete run 2>/dev/null)"})
                     _describe 'workspace tasks' tasks
                     ;;
+                --filter)
+                    local -a members
+                    members=(\${(f)"$(poly __complete filter 2>/dev/null)"})
+                    _describe 'workspace members' members
+                    ;;
                 mcp)
                     _values 'mcp subcommand' install
                     ;;
@@ -393,6 +435,7 @@ complete -c poly -n "__fish_seen_subcommand_from which" -a "${engineRegistry.lis
 complete -c poly -n "__fish_seen_subcommand_from mcp" -a "install"
 complete -c poly -n "__fish_seen_subcommand_from cache" -a "save restore clean status purge"
 complete -c poly -n "__fish_seen_subcommand_from run" -a "(poly __complete run 2>/dev/null)"
+complete -c poly -l filter -a "(poly __complete filter 2>/dev/null)"
 `;
 }
 
@@ -463,6 +506,13 @@ ${subcommands}
             @("install", "--config") |
                 Where-Object { $_ -like "$wordToComplete*" } |
                 ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, "ParameterValue", "MCP option") }
+        }
+        default {
+            if ($elements.Count -ge 2 -and $elements[$elements.Count - 2].Extent.Text -eq "--filter") {
+                $members = poly __complete filter 2>$null
+                $members | Where-Object { $_ -like "$wordToComplete*" } |
+                    ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, "ParameterValue", "Workspace member path") }
+            }
         }
     }
 }

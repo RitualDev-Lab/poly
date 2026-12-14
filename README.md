@@ -1,6 +1,6 @@
 # poly ⚡
 
-> **The AI-Agent-Native Polyglot Package & Task Orchestrator (`v0.7.2`)**  
+> **The AI-Agent-Native Polyglot Package & Task Orchestrator (`v0.7.3`)**  
 > Built for **Claude Code, Cursor, Windsurf, and polyglot teams**: cut **~80% of dependency LLM context tokens** with 3-line structured JSON, enforce a **24-Hour Quarantine Cooldown firewall** against zero-day npm/PyPI attacks, and sandbox unsafe lifecycle/build hooks across **60 ecosystems** in a single `poly.lock`.
 
 [![CI](https://github.com/RitualDev-Lab/poly/actions/workflows/ci.yml/badge.svg)](https://github.com/RitualDev-Lab/poly/actions)
@@ -126,7 +126,7 @@ pip install poly-build
 
 ```yaml
 - name: Cross-stack CVE security gate (with SARIF output)
-  uses: RitualDev-Lab/poly@v0.7.2
+  uses: RitualDev-Lab/poly@v0.7.3
   with:
     command: "audit"
     fail-on: "high"
@@ -134,7 +134,7 @@ pip install poly-build
     output-file: "poly-security.sarif"
 
 - name: Verify zero lockfile drift
-  uses: RitualDev-Lab/poly@v0.7.2
+  uses: RitualDev-Lab/poly@v0.7.3
   with:
     command: "lock --verify"
 ```
@@ -229,7 +229,7 @@ on_violation = "block"
 ```
 
 <details>
-<summary>MCP Server (`poly-mcp` v0.7.2) 14 Tools & Discovery Endpoints (`llms.txt`, `smithery.yaml`, `glama.json`)</summary>
+<summary>MCP Server (`poly-mcp` v0.7.3) 14 Tools & Discovery Endpoints (`llms.txt`, `smithery.yaml`, `glama.json`)</summary>
 
 - `llms.txt` & `llms-full.txt` published at repo root and [https://poly.ritualdev.in/llms-full.txt](https://poly.ritualdev.in/llms-full.txt)
 - Model Context Protocol (`poly-mcp` via `poly mcp`) exposes 14 structured tools (`poly_detect_workspace`, `poly_resolve_package`, `poly_add_dependency`, `poly_audit_security`, `poly_verify_lock`, etc.) configured via `smithery.yaml`, `glama.json`, and `server.json`.

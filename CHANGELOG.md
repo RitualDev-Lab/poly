@@ -4,6 +4,14 @@ All notable changes to **Poly** (`@ritualdev-lab/poly` / `poly-build`) are docum
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.3] - 2026-12-14
+
+### Added
+
+- **Zero-Config Cross-Stack Verification (`poly check`)**: Single-command OSV audit, `poly.lock` / `--frozen` parity, and 24h quarantine check across Node, Python, Rust, and Go with Markdown, SARIF, and JSON output.
+- **Workspace Migration Engine (`poly migrate`)**: Inspects existing `npm`/`pnpm`/`yarn`/`uv`/`poetry`/`pip`/`cargo`/`go` workspaces and emits `poly.toml`, `poly.lock`, and a migration report.
+- **Zed MCP Installer, Shell Completions & Native Gleam Support**: Added JSONC-preserving Zed MCP configuration, dynamic `--filter` shell completions, and native Gleam workspace support.
+
 ## [0.7.2] - 2026-12-08
 
 ### Added

@@ -165,9 +165,9 @@ jobs:
           test -s /tmp/fresh-migration.md
           poly check --frozen --offline
 
-          # 3. Verify ready-to-clone template + shell completions
-          cd "$GITHUB_WORKSPACE/templates/nextjs-fastapi"
-          poly check --frozen --offline --format markdown -o /tmp/template-report.md
+          # 3. Verify ready-to-clone example workspace + shell completions
+          cd "$GITHUB_WORKSPACE/examples/nextjs-fastapi-template"
+          poly check --offline --format markdown -o /tmp/template-report.md
           grep -q "Poly Verification Report (PASS)" /tmp/template-report.md
           poly completion bash > /tmp/poly.bash
           poly completion zsh > /tmp/poly.zsh

@@ -139,6 +139,7 @@ jobs:
         run: |
           npm ci
           npm run build
+          mkdir -p /tmp/poly-pack
           npm pack --pack-destination /tmp/poly-pack
 
       - name: Install packed CLI globally in clean environment and run mixed Node+Python E2E

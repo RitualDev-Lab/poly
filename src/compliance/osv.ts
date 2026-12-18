@@ -206,6 +206,8 @@ export class OsvClient {
         const severity = this.normalizeSeverity(vuln);
         const targetOsvEcosystem = this.mapEcosystemToOsv(targetPkg.ecosystem);
         let fixedVersion: string | undefined;
+        let fallbackShaFixed: string | undefined;
+        const isCommitSha = (val: string) => /^[0-9a-f]{40}$/i.test(val);
 
         for (const affected of vuln.affected ?? []) {
           if (
@@ -217,14 +219,21 @@ export class OsvClient {
           }
           for (const range of affected.ranges ?? []) {
             for (const event of range.events ?? []) {
-              if (event.fixed) {
+              if (!event.fixed) continue;
+              if (range.type !== "GIT" && !isCommitSha(event.fixed)) {
                 fixedVersion = event.fixed;
                 break;
+              }
+              if (!fallbackShaFixed) {
+                fallbackShaFixed = event.fixed;
               }
             }
             if (fixedVersion) break;
           }
           if (fixedVersion) break;
+        }
+        if (!fixedVersion && fallbackShaFixed && !isCommitSha(fallbackShaFixed)) {
+          fixedVersion = fallbackShaFixed;
         }
 
         const refUrl = vuln.references?.[0]?.url ?? `https://osv.dev/vulnerability/${vuln.id}`;

@@ -180,7 +180,10 @@ export class PolicyEvaluator {
     return {
       passed: violations.length === 0,
       violations,
-      totalPackagesChecked: licenseReport.totalPackages,
+      totalPackagesChecked: Math.max(
+        licenseReport.totalPackages,
+        auditReport?.scannedPackages ?? 0,
+      ),
       deniedLicenseCount,
       cveViolationCount,
       ...(opaEngine ? { opaEngine } : {}),

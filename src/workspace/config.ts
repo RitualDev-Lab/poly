@@ -155,15 +155,6 @@ export function parseSimplePolyToml(content: string): WorkspaceConfig {
   return config;
 }
 
-const AUTO_DISCOVER_PARENTS = new Set([
-  "apps",
-  "services",
-  "packages",
-  "libs",
-  "backend",
-  "frontend",
-  "crates",
-]);
 const SKIP_AUTO_DIRS = new Set([
   "node_modules",
   "dist",
@@ -173,12 +164,52 @@ const SKIP_AUTO_DIRS = new Set([
   "venv",
   "__pycache__",
   ".next",
+  ".git",
+  ".hg",
+  ".svn",
+  "coverage",
+  "vendor",
 ]);
 
+const MAX_AUTO_DISCOVER_DEPTH = 5;
+
+function collectAutoMembers(
+  dir: string,
+  workspaceDir: string,
+  depth: number,
+  resolved: ResolvedMember[],
+  seenMemberKeys: Set<string>,
+): void {
+  addMemberIfContextFound(dir, workspaceDir, resolved, seenMemberKeys);
+  if (depth >= MAX_AUTO_DISCOVER_DEPTH) {
+    return;
+  }
+
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith(".") || SKIP_AUTO_DIRS.has(entry.name)) {
+      continue;
+    }
+    collectAutoMembers(
+      path.join(dir, entry.name),
+      workspaceDir,
+      depth + 1,
+      resolved,
+      seenMemberKeys,
+    );
+  }
+}
+
 /**
- * Expands glob members and discovers all polyglot workspace projects.
+ * Expands glob members and recursively discovers all polyglot workspace projects across 60 ecosystems.
  * Supports multi-ecosystem directories (e.g., root package.json + pyproject.toml)
- * and standard nested monorepo roots (apps/*, services/*, packages/*, crates/*) zero-config.
+ * and nested monorepo trees zero-config up to depth 5.
  */
 export function resolveWorkspaceMembers(workspaceDir: string): ResolvedMember[] {
   const config = loadWorkspaceConfig(workspaceDir);
@@ -204,35 +235,7 @@ export function resolveWorkspaceMembers(workspaceDir: string): ResolvedMember[] 
       }
     }
   } else {
-    // Zero-config auto-discover mode: inspect root + top-level dirs + standard nested container folders
-    addMemberIfContextFound(workspaceDir, workspaceDir, resolved, seenMemberKeys);
-
-    const entries = fs.readdirSync(workspaceDir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith(".") || SKIP_AUTO_DIRS.has(entry.name)) {
-        continue;
-      }
-      const fullPath = path.join(workspaceDir, entry.name);
-      addMemberIfContextFound(fullPath, workspaceDir, resolved, seenMemberKeys);
-
-      if (AUTO_DISCOVER_PARENTS.has(entry.name)) {
-        try {
-          const nested = fs.readdirSync(fullPath, { withFileTypes: true });
-          for (const sub of nested) {
-            if (sub.isDirectory() && !sub.name.startsWith(".") && !SKIP_AUTO_DIRS.has(sub.name)) {
-              addMemberIfContextFound(
-                path.join(fullPath, sub.name),
-                workspaceDir,
-                resolved,
-                seenMemberKeys,
-              );
-            }
-          }
-        } catch {
-          // Ignore unreadable subdirs
-        }
-      }
-    }
+    collectAutoMembers(workspaceDir, workspaceDir, 0, resolved, seenMemberKeys);
   }
 
   return resolved;

@@ -215,9 +215,24 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
 
     case "detect": {
       const { detectContexts, resolvePrimaryContext } = await import("../detector/index.js");
+      const { resolveWorkspaceMembers } = await import("../workspace/config.js");
       const isJsonOutput = isJson || formatRaw === "json";
       const contexts = detectContexts(cwd);
-      const primary = resolvePrimaryContext(cwd);
+      const localContexts = contexts.filter((c) => c.distance === 0);
+      const hasWorkspaceManifest =
+        fs.existsSync(path.join(cwd, "poly.toml")) || fs.existsSync(path.join(cwd, "poly.json"));
+      const workspaceContexts =
+        localContexts.length === 0 || hasWorkspaceManifest
+          ? resolveWorkspaceMembers(cwd).map((m) => ({
+              ...m.context,
+              distance: m.relativeDir === "." ? 0 : m.relativeDir.split("/").length,
+            }))
+          : [];
+      const effectiveContexts = workspaceContexts.length > 0 ? workspaceContexts : contexts;
+      const primary =
+        workspaceContexts.length > 0 && localContexts.length === 0
+          ? { primary: undefined, conflicts: workspaceContexts.length === 1 ? [] : [] }
+          : resolvePrimaryContext(cwd);
 
       if (isJsonOutput) {
         console.log(
@@ -238,7 +253,7 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
                 lockfile: c.lockfile,
                 directory: path.relative(cwd, c.directory) || ".",
               })),
-              environments: contexts.map((c) => ({
+              environments: effectiveContexts.map((c) => ({
                 ecosystem: c.ecosystem,
                 manifest: c.manifestFile,
                 lockfile: c.lockfile,
@@ -252,11 +267,11 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
         );
       } else {
         logHeader("Detecting project environments and manifests...");
-        if (contexts.length === 0) {
+        if (effectiveContexts.length === 0) {
           console.log("No recognized manifests found in current directory or parent tree.");
         } else {
-          console.log(`\nFound ${contexts.length} project environment(s):`);
-          for (const c of contexts) {
+          console.log(`\nFound ${effectiveContexts.length} project environment(s):`);
+          for (const c of effectiveContexts) {
             const relDir = path.relative(cwd, c.directory) || ".";
             console.log(
               `  • \x1b[1m${c.ecosystem}\x1b[0m at \x1b[36m${relDir}\x1b[0m (manifest: ${c.manifestFile}${c.lockfile ? `, lockfile: ${c.lockfile}` : ""})`,

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Ecosystem } from "../types.js";
-import { readCompositeLockfile } from "../workspace/lockfile.js";
+import { generateCompositeLockfile, readCompositeLockfile } from "../workspace/lockfile.js";
 import type { LicenseCategory, LicenseComplianceReport, PackageLicenseInfo } from "./types.js";
 
 const PERMISSIVE_LICENSES = new Set([
@@ -33,7 +33,7 @@ export class LicenseAuditor {
     workspaceDir: string,
     options?: { deny?: string[]; warn?: string[] },
   ): LicenseComplianceReport {
-    const lock = readCompositeLockfile(workspaceDir);
+    const lock = readCompositeLockfile(workspaceDir) ?? generateCompositeLockfile(workspaceDir);
     const packages: PackageLicenseInfo[] = [];
 
     const denySet = new Set((options?.deny ?? ["AGPL-3.0", "GPL-3.0"]).map((l) => l.toUpperCase()));
@@ -47,8 +47,18 @@ export class LicenseAuditor {
             const ecosystem = match[1] as Ecosystem;
             const rest = match[2];
             const atIdx = rest.lastIndexOf("@");
-            const name = atIdx !== -1 ? rest.substring(0, atIdx) : rest;
-            const version = atIdx !== -1 ? rest.substring(atIdx + 1) : "latest";
+            let name = rest;
+            let version = "latest";
+            if (atIdx > 0) {
+              name = rest.substring(0, atIdx);
+              version = rest.substring(atIdx + 1) || "latest";
+            } else {
+              const opMatch = rest.match(/^([^=<>~!]+?)(?:===|==|>=|<=|~=|!=|=)(.+)$/);
+              if (opMatch) {
+                name = opMatch[1].trim();
+                version = opMatch[2].trim() || "latest";
+              }
+            }
 
             const license = this.resolveLicense(workspaceDir, member.path, ecosystem, name);
             const category = this.categorizeLicense(license);
@@ -86,16 +96,14 @@ export class LicenseAuditor {
     ecosystem: Ecosystem,
     packageName: string,
   ): string {
-    // 1. Try reading from local node_modules/<package>/package.json if available
+    // 1. Try reading from member or hoisted workspace node_modules/<package>/package.json
     if (ecosystem === "npm") {
-      const nodeModulesPath = path.join(
-        workspaceDir,
-        memberRelPath,
-        "node_modules",
-        packageName,
-        "package.json",
-      );
-      if (fs.existsSync(nodeModulesPath)) {
+      const candidates = [
+        path.join(workspaceDir, memberRelPath, "node_modules", packageName, "package.json"),
+        path.join(workspaceDir, "node_modules", packageName, "package.json"),
+      ];
+      for (const nodeModulesPath of candidates) {
+        if (!fs.existsSync(nodeModulesPath)) continue;
         try {
           const content = fs.readFileSync(nodeModulesPath, "utf-8");
           const json = JSON.parse(content);

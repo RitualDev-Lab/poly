@@ -73,7 +73,7 @@ export const LANGUAGE_DESCRIPTORS: LazyEngineDescriptor[] = [
       ecosystem: "jsr",
       aliases: ["deno"],
       purlTypes: ["jsr"],
-      manifests: ["deno.json", "deno.jsonc"],
+      manifests: ["deno.json", "deno.jsonc", "jsr.json"],
       lockfiles: ["deno.lock"],
       osvEcosystem: "npm",
       sbomPurlType: "jsr",

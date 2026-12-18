@@ -4,6 +4,15 @@ All notable changes to **Poly** (`@ritualdev-lab/poly` / `poly-build`) are docum
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.4] - 2026-12-18
+
+### Fixed
+
+- **Recursive Zero-Config 60-Ecosystem Discovery (`src/workspace/config.ts`, `src/cli/workspace-cmds.ts`, `src/engines/descriptors/languages.ts`)**: Replaced the hardcoded 2-level container directory limit with recursive bounded discovery across nested language/infra trees (`dotnet/`, `jvm/`, `functional/`, `mobile/`, `native/`, `science/`, `scripting/`, `infra/`, `web/`), added `jsr.json` manifest matching, and wired `poly detect` to report workspace members at monorepo roots.
+- **Cargo Inline-Table & Poetry Dependency Parsing (`src/workspace/extractors/core-backends.ts`)**: Extracted clean `cargo:<name>@<version>` specs from `{ version = "...", features = [...] }` tables and added `[tool.poetry.dependencies]` support.
+- **Zero-Config License, SBOM & Policy Without `poly.lock` (`src/compliance/licenses.ts`, `src/compliance/policy.ts`)**: Generated an in-memory composite snapshot when `poly.lock` is absent so `poly license`, `poly sbom`, and `poly policy` report real packages and CycloneDX/SPDX components immediately, plus hoisted root `node_modules` lookup and proper version parsing for `>=`/`==`/`=` specifiers.
+- **OSV Auto-Fix Semver Preference (`src/compliance/osv.ts`)**: Ignored 40-char git commit SHAs in OSV `GIT` ranges whenever real ecosystem/semver fix versions are available.
+
 ## [0.7.3] - 2026-12-14
 
 ### Added

@@ -191,13 +191,27 @@ export function extractDirectDependencies(manifestPath: string, ecosystem: Ecosy
         break;
       }
 
-      // Parse dependencies = [ "fastapi>=0.110.0", ... ] in pyproject.toml or requirements.txt
+      // Parse dependencies = [ "fastapi>=0.110.0", ... ], [tool.poetry.*dependencies], or requirements.txt
       let inDepsSection = false;
+      let inPoetryDeps = false;
 
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed.startsWith("dependencies = [")) {
+      for (const rawLine of lines) {
+        const trimmed = rawLine.split("#")[0].trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+          inDepsSection = false;
+          inPoetryDeps =
+            /^\[tool\.poetry(?:\.group\.[A-Za-z0-9_-]+)?\.(?:dev-)?dependencies\]$/.test(trimmed);
+          continue;
+        }
+        if (/^(?:dependencies|optional-dependencies\.[A-Za-z0-9_-]+)\s*=\s*\[/.test(trimmed)) {
           inDepsSection = true;
+          const inlineMatch = trimmed.match(/=\s*\[(.*)\]/);
+          if (inlineMatch) {
+            inDepsSection = false;
+            for (const item of inlineMatch[1].matchAll(/["']([^"']+)["']/g)) {
+              if (item[1].trim()) deps.push(`pypi:${item[1].trim()}`);
+            }
+          }
           continue;
         }
         if (inDepsSection) {
@@ -206,10 +220,21 @@ export function extractDirectDependencies(manifestPath: string, ecosystem: Ecosy
             continue;
           }
           const clean = trimmed.replace(/[",]/g, "").trim();
-          if (clean && !clean.startsWith("#")) {
+          if (clean) {
             deps.push(`pypi:${clean}`);
           }
-        } else if (fileName === "requirements.txt" && trimmed && !trimmed.startsWith("#")) {
+        } else if (inPoetryDeps && trimmed) {
+          const eqIdx = trimmed.indexOf("=");
+          if (eqIdx !== -1) {
+            const name = trimmed.substring(0, eqIdx).trim().replace(/["']/g, "");
+            if (name && name.toLowerCase() !== "python") {
+              const rawVal = trimmed.substring(eqIdx + 1).trim();
+              const objVer = rawVal.match(/version\s*=\s*["']([^"']+)["']/)?.[1];
+              const ver = objVer ?? rawVal.replace(/["']/g, "");
+              deps.push(ver && ver !== "*" ? `pypi:${name}@${ver}` : `pypi:${name}`);
+            }
+          }
+        } else if (fileName === "requirements.txt" && trimmed) {
           deps.push(`pypi:${trimmed}`);
         }
       }
@@ -263,29 +288,34 @@ export function extractDirectDependencies(manifestPath: string, ecosystem: Ecosy
     }
 
     case "cargo": {
-      // Parse [dependencies] section in Cargo.toml
+      // Parse [dependencies], [dev-dependencies], [build-dependencies], [workspace.dependencies] in Cargo.toml
       const lines = content.split("\n");
       let inDeps = false;
 
       for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed === "[dependencies]") {
-          inDeps = true;
+        const trimmed = line.split("#")[0].trim();
+        if (!trimmed) continue;
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+          inDeps =
+            trimmed === "[dependencies]" ||
+            trimmed === "[dev-dependencies]" ||
+            trimmed === "[build-dependencies]" ||
+            trimmed === "[workspace.dependencies]";
           continue;
         }
         if (inDeps) {
-          if (trimmed.startsWith("[")) {
-            inDeps = false;
-            continue;
-          }
           const eqIdx = trimmed.indexOf("=");
           if (eqIdx !== -1) {
-            const name = trimmed.substring(0, eqIdx).trim();
-            const val = trimmed
-              .substring(eqIdx + 1)
-              .trim()
-              .replace(/"/g, "");
-            deps.push(`cargo:${name}@${val}`);
+            const name = trimmed.substring(0, eqIdx).trim().replace(/["']/g, "");
+            const rawVal = trimmed.substring(eqIdx + 1).trim();
+            if (!name) continue;
+            if (rawVal.startsWith("{")) {
+              const ver = rawVal.match(/\bversion\s*=\s*["']([^"']+)["']/)?.[1];
+              deps.push(ver ? `cargo:${name}@${ver}` : `cargo:${name}@latest`);
+            } else {
+              const val = rawVal.replace(/["']/g, "").trim();
+              deps.push(`cargo:${name}@${val || "latest"}`);
+            }
           }
         }
       }

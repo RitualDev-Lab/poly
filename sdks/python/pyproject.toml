@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "poly-build"
-version = "0.7.3"
+version = "0.7.4"
 description = "Polyglot monorepo build system, package manager & supply-chain firewall across 60 ecosystems"
 readme = "README.md"
 requires-python = ">=3.8"

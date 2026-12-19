@@ -42,10 +42,19 @@ const onlineLicenseCache = new Map<string, string>();
 
 export function normalizeSpdxLicense(raw?: string): string {
   if (!raw) return "UNKNOWN";
-  const cleaned = raw
-    .trim()
-    .replace(/^['"(]+|['")]+$/g, "")
-    .trim();
+  let cleaned = raw.trim();
+  while (cleaned.length > 0 && (cleaned[0] === "'" || cleaned[0] === '"' || cleaned[0] === "(")) {
+    cleaned = cleaned.slice(1);
+  }
+  while (
+    cleaned.length > 0 &&
+    (cleaned[cleaned.length - 1] === "'" ||
+      cleaned[cleaned.length - 1] === '"' ||
+      cleaned[cleaned.length - 1] === ")")
+  ) {
+    cleaned = cleaned.slice(0, -1);
+  }
+  cleaned = cleaned.trim();
   if (!cleaned || /^unknown$/i.test(cleaned) || /^none$/i.test(cleaned)) return "UNKNOWN";
   const upper = cleaned.toUpperCase();
   if (upper === "MIT LICENSE" || upper === "THE MIT LICENSE" || upper === "MIT/X11") return "MIT";

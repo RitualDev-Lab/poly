@@ -346,6 +346,21 @@ export const LANGUAGE_DESCRIPTORS: LazyEngineDescriptor[] = [
     groupKey: "cpp-julia",
     loader: loadCppJuliaGroup,
     meta: {
+      id: "clib",
+      ecosystem: "clib",
+      aliases: ["c-clib", "clibs"],
+      purlTypes: ["clib"],
+      manifests: ["clib.json", "package.clib"],
+      lockfiles: [],
+      sbomPurlType: "clib",
+      defaultCli: "clib",
+      supportedClis: ["clib"],
+    },
+  },
+  {
+    groupKey: "cpp-julia",
+    loader: loadCppJuliaGroup,
+    meta: {
       id: "julia",
       ecosystem: "julia",
       aliases: ["pkg.jl", "pkgjl"],

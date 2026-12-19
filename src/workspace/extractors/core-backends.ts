@@ -121,6 +121,70 @@ export function extractDirectDependencies(manifestPath: string, ecosystem: Ecosy
 
   switch (ecosystem) {
     case "npm": {
+      const fileName = path.basename(manifestPath);
+      if (fileName === "yarn.lock") {
+        // Parse Yarn v1 ("lodash@^4.17.21:\n  version \"4.17.21\"") or Berry ("lodash@npm:^4.17.21:\n  version: 4.17.21")
+        const seen = new Set<string>();
+        let currentPkg: string | undefined;
+        for (const rawLine of content.split(/\r?\n/)) {
+          const trimmed = rawLine.trim();
+          if (!trimmed || trimmed.startsWith("#") || trimmed === "__metadata:") {
+            continue;
+          }
+          if (!rawLine.startsWith(" ") && trimmed.endsWith(":")) {
+            const firstSpec = trimmed
+              .split(",")[0]
+              .trim()
+              .replace(/^["']|["']?:$/g, "");
+            const atIdx = firstSpec.lastIndexOf("@");
+            currentPkg = atIdx > 0 ? firstSpec.slice(0, atIdx).replace(/@npm$/, "") : undefined;
+            continue;
+          }
+          if (currentPkg) {
+            const verMatch = trimmed.match(/^version(?:\s*:\s*|\s+)["']?([^"'\s]+)["']?$/);
+            if (verMatch?.[1]) {
+              const entry = `npm:${currentPkg}@${verMatch[1]}`;
+              if (!seen.has(entry)) {
+                seen.add(entry);
+                deps.push(entry);
+              }
+              currentPkg = undefined;
+            }
+          }
+        }
+        break;
+      }
+
+      if (fileName === "package-lock.json") {
+        try {
+          const json = JSON.parse(content) as {
+            packages?: Record<string, { name?: string; version?: string }>;
+            dependencies?: Record<string, { version?: string }>;
+          };
+          const seen = new Set<string>();
+          if (json.packages && typeof json.packages === "object") {
+            for (const [pkgKey, info] of Object.entries(json.packages)) {
+              if (!pkgKey || !info?.version) continue;
+              const marker = "node_modules/";
+              const idx = pkgKey.lastIndexOf(marker);
+              const inferredName =
+                info.name || (idx >= 0 ? pkgKey.slice(idx + marker.length) : pkgKey);
+              if (inferredName && !seen.has(inferredName)) {
+                seen.add(inferredName);
+                deps.push(`npm:${inferredName}@${info.version}`);
+              }
+            }
+          } else if (json.dependencies && typeof json.dependencies === "object") {
+            for (const [name, info] of Object.entries(json.dependencies)) {
+              if (info?.version) deps.push(`npm:${name}@${info.version}`);
+            }
+          }
+        } catch {
+          // Ignore malformed package-lock.json
+        }
+        break;
+      }
+
       try {
         const json = JSON.parse(content);
         if (json.dependencies) {
@@ -161,6 +225,36 @@ export function extractDirectDependencies(manifestPath: string, ecosystem: Ecosy
     case "pypi": {
       const fileName = path.basename(manifestPath);
       const lines = content.split("\n");
+
+      if (fileName === "uv.lock") {
+        let currentName: string | undefined;
+        let currentVer: string | undefined;
+        const flush = () => {
+          if (currentName && currentVer) {
+            deps.push(`pypi:${currentName}==${currentVer}`);
+          }
+          currentName = undefined;
+          currentVer = undefined;
+        };
+        for (const rawLine of lines) {
+          const trimmed = rawLine.trim();
+          if (trimmed === "[[package]]") {
+            flush();
+            continue;
+          }
+          const nameMatch = trimmed.match(/^name\s*=\s*["']([^"']+)["']/);
+          if (nameMatch?.[1]) {
+            currentName = nameMatch[1];
+            continue;
+          }
+          const verMatch = trimmed.match(/^version\s*=\s*["']([^"']+)["']/);
+          if (verMatch?.[1]) {
+            currentVer = verMatch[1];
+          }
+        }
+        flush();
+        break;
+      }
 
       if (fileName === "Pipfile") {
         let inPackages = false;
@@ -364,6 +458,7 @@ export function extractDirectDependencies(manifestPath: string, ecosystem: Ecosy
     case "conan":
     case "vcpkg":
     case "meson":
+    case "clib":
     case "julia": {
       for (const item of extractCppJuliaDependencies(manifestPath, content, ecosystem)) {
         deps.push(`${item.ecosystem}:${item.name}@${item.version}`);
@@ -423,6 +518,8 @@ export function extractDirectDependencies(manifestPath: string, ecosystem: Ecosy
     case "terraform":
     case "helm":
     case "ansible":
+    case "github-actions":
+    case "buf":
     case "openupm":
     case "godot": {
       for (const item of extractPhase8Dependencies(manifestPath, content, ecosystem)) {
@@ -729,6 +826,26 @@ function extractCppJuliaDependencies(
       }
     } catch {
       // Ignore malformed vcpkg.json during lockfile hashing
+    }
+    return results;
+  }
+
+  if (ecosystem === "clib") {
+    try {
+      const parsed = JSON.parse(content) as {
+        dependencies?: Record<string, string>;
+        development?: Record<string, string>;
+      };
+      for (const section of [parsed.dependencies, parsed.development]) {
+        if (!section) continue;
+        for (const [name, ver] of Object.entries(section)) {
+          if (name.trim()) {
+            results.push({ ecosystem, name: name.trim(), version: String(ver || "*").trim() });
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed clib.json
     }
     return results;
   }

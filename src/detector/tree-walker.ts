@@ -30,6 +30,22 @@ function findMatchingManifest(
       if (fs.existsSync(path.join(dir, pattern))) {
         return { matched: pattern, entries };
       }
+    } else if (pattern.includes("/")) {
+      const slashIdx = pattern.lastIndexOf("/");
+      const subDirRel = pattern.slice(0, slashIdx);
+      const filePattern = pattern.slice(slashIdx + 1);
+      const subDirPath = path.join(dir, subDirRel);
+      if (fs.existsSync(subDirPath)) {
+        try {
+          const subEntries = fs.readdirSync(subDirPath).sort();
+          const hit = subEntries.find((entry) => matchesManifestGlob(entry, filePattern));
+          if (hit) {
+            return { matched: `${subDirRel}/${hit}`, entries };
+          }
+        } catch {
+          // Ignore unreadable subdirectory
+        }
+      }
     } else {
       if (!entries) {
         try {
@@ -61,6 +77,11 @@ export function detectContexts(startDir: string): ManifestContext[] {
   while (true) {
     syncCustomEnginesInDir(current);
     let dirEntriesCache: string[] | undefined;
+    const consumedFiles = new Set<string>();
+    const pendingLockfileFallbacks: Array<{
+      ecosystem: Ecosystem;
+      lockfile: string;
+    }> = [];
 
     for (const adapter of engineRegistry.getAdapters()) {
       if (visitedEcosystems.has(adapter.ecosystem)) {
@@ -75,10 +96,12 @@ export function detectContexts(startDir: string): ManifestContext[] {
       dirEntriesCache = entries;
 
       if (matchedManifest) {
+        consumedFiles.add(matchedManifest.toLowerCase());
         let foundLockfile: string | undefined;
         for (const lockfile of adapter.lockfiles) {
           if (fs.existsSync(path.join(current, lockfile))) {
             foundLockfile = lockfile;
+            consumedFiles.add(lockfile.toLowerCase());
             break;
           }
         }
@@ -92,6 +115,36 @@ export function detectContexts(startDir: string): ManifestContext[] {
         });
 
         visitedEcosystems.add(adapter.ecosystem);
+      } else if (adapter.lockfiles.length > 0) {
+        for (const lockfile of adapter.lockfiles) {
+          if (fs.existsSync(path.join(current, lockfile))) {
+            pendingLockfileFallbacks.push({ ecosystem: adapter.ecosystem, lockfile });
+            break;
+          }
+        }
+      }
+    }
+
+    if (pendingLockfileFallbacks.length > 0) {
+      if (!dirEntriesCache) {
+        try {
+          dirEntriesCache = fs.readdirSync(current).sort();
+        } catch {
+          dirEntriesCache = [];
+        }
+      }
+      for (const fallback of pendingLockfileFallbacks) {
+        if (visitedEcosystems.has(fallback.ecosystem)) continue;
+        if (consumedFiles.has(fallback.lockfile.toLowerCase())) continue;
+        if (!dirEntriesCache.includes(fallback.lockfile)) continue;
+        contexts.push({
+          directory: current,
+          ecosystem: fallback.ecosystem,
+          manifestFile: fallback.lockfile,
+          lockfile: fallback.lockfile,
+          distance,
+        });
+        visitedEcosystems.add(fallback.ecosystem);
       }
     }
 
@@ -128,9 +181,13 @@ export function resolvePrimaryContext(startDir: string): {
   const minDistance = all[0].distance;
   const closest = all.filter((c) => c.distance === minDistance);
 
-  if (closest.length === 1) {
-    return { primary: closest[0], conflicts: [] };
+  // Auxiliary CI configs (.github/workflows/*.yml) should not block resolving a single runtime manifest.
+  const nonCiClosest = closest.filter((c) => c.ecosystem !== "github-actions");
+  const effectiveClosest = nonCiClosest.length > 0 ? nonCiClosest : closest;
+
+  if (effectiveClosest.length === 1) {
+    return { primary: effectiveClosest[0], conflicts: [] };
   }
 
-  return { primary: undefined, conflicts: closest };
+  return { primary: undefined, conflicts: effectiveClosest };
 }

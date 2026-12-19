@@ -291,6 +291,49 @@ export function extractPhase8Dependencies(
     return deps;
   }
 
+  if (ecosystem === "github-actions") {
+    const seen = new Set<string>();
+    for (const m of content.matchAll(
+      /\buses\s*:\s*["']?([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*)@([^#\s"']+)["']?/g,
+    )) {
+      const name = m[1]?.trim();
+      const version = m[2]?.trim() || "latest";
+      if (!name || name.startsWith("./") || name.startsWith("docker:")) continue;
+      const key = `${name}@${version}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        deps.push({ ecosystem: "github-actions", name, version });
+      }
+    }
+    return deps;
+  }
+
+  if (ecosystem === "buf") {
+    let inDeps = false;
+    for (const rawLine of content.split(/\r?\n/)) {
+      const trimmed = rawLine.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      if (/^deps\s*:/i.test(rawLine)) {
+        inDeps = true;
+        continue;
+      }
+      if (/^\S/.test(rawLine)) {
+        inDeps = false;
+        continue;
+      }
+      if (inDeps) {
+        const strItem = trimmed.match(/^-\s*["']?([^"'\s#]+)["']?$/);
+        if (strItem?.[1]) {
+          const colonIdx = strItem[1].lastIndexOf(":");
+          const name = colonIdx > 0 ? strItem[1].slice(0, colonIdx) : strItem[1];
+          const version = colonIdx > 0 ? strItem[1].slice(colonIdx + 1) : "latest";
+          deps.push({ ecosystem: "buf", name, version });
+        }
+      }
+    }
+    return deps;
+  }
+
   if (ecosystem === "openupm") {
     try {
       const json = JSON.parse(content) as { dependencies?: Record<string, string> };

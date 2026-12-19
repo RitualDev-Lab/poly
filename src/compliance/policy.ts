@@ -58,8 +58,9 @@ export class PolicyEvaluator {
 
     // 2. Audit Licenses
     const licenseAuditor = new LicenseAuditor();
-    const licenseReport = licenseAuditor.scan(wsDir, {
+    const licenseReport = await licenseAuditor.scanAsync(wsDir, {
       deny: configDenied,
+      offline: options.osvOptions?.airGapped,
     });
 
     for (const pkg of licenseReport.packages) {

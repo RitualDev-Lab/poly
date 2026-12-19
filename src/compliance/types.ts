@@ -56,6 +56,7 @@ export interface SbomOptions {
   output?: string;
   workspaceName?: string;
   workspaceVersion?: string;
+  offline?: boolean;
 }
 
 export interface InTotoSubject {

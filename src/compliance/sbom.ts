@@ -33,6 +33,30 @@ export class SbomGenerator {
     return resultJson;
   }
 
+  /**
+   * Generates an SBOM asynchronously with online SPDX license enrichment unless `offline` is true.
+   */
+  async generateAsync(workspaceDir: string, options: SbomOptions): Promise<string> {
+    const lock = readCompositeLockfile(workspaceDir);
+    const licenseReport = await this.licenseAuditor.scanAsync(workspaceDir, {
+      offline: options.offline,
+    });
+
+    const docName = options.workspaceName ?? lock?.meta.generatedBy ?? "poly-workspace";
+    const docVer = options.workspaceVersion ?? "0.1.0";
+
+    const resultJson =
+      options.format === "spdx"
+        ? this.generateSpdx(docName, docVer, licenseReport.packages)
+        : this.generateCycloneDx(docName, docVer, licenseReport.packages);
+
+    if (options.output) {
+      fs.writeFileSync(options.output, resultJson, "utf-8");
+    }
+
+    return resultJson;
+  }
+
   private generateCycloneDx(
     name: string,
     version: string,

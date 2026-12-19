@@ -4,6 +4,10 @@ export function logHeader(title: string): void {
   console.log(`\x1b[1m\x1b[36m⚡ [poly]\x1b[0m \x1b[1m${title}\x1b[0m`);
 }
 
+export function logStderrHeader(title: string): void {
+  console.error(`\x1b[1m\x1b[36m⚡ [poly]\x1b[0m \x1b[1m${title}\x1b[0m`);
+}
+
 export function logSuccess(message: string, durationMs?: number): void {
   const duration = durationMs !== undefined ? ` \x1b[90m(${durationMs}ms)\x1b[0m` : "";
   console.log(`\x1b[32m✔\x1b[0m ${message}${duration}`);

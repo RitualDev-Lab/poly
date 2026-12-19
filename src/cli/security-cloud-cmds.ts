@@ -4,7 +4,7 @@ import type { VulnerabilitySeverity } from "../compliance/index.js";
 import { type CliContext, runMcpSetupCli, VERSION } from "./helpers.js";
 
 export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean> {
-  const { logError, logHeader, logSuccess } = await import("../ui/reporter.js");
+  const { logError, logHeader, logStderrHeader, logSuccess } = await import("../ui/reporter.js");
   const {
     args,
     command,
@@ -180,9 +180,11 @@ export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean>
 
     case "fix": {
       const isDryRun = args.includes("--dry-run");
-      logHeader(
-        `Executing Automated Security Auto-Heal (${isDryRun ? "DRY-RUN" : "APPLYING PATCHES"})...`,
-      );
+      if (!isJson) {
+        logHeader(
+          `Executing Automated Security Auto-Heal (${isDryRun ? "DRY-RUN" : "APPLYING PATCHES"})...`,
+        );
+      }
       const { SecurityAutoHealer } = await import("../compliance/index.js");
       const healer = new SecurityAutoHealer();
       const report = await healer.fix(cwd, { dryRun: isDryRun, minSeverity: failOnRaw });
@@ -216,12 +218,16 @@ export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean>
     }
 
     case "license": {
-      logHeader("Auditing workspace license compliance...");
+      const isJsonOutput = isJson || formatRaw === "json";
+      const isOffline = args.includes("--offline") || process.env.POLY_AIR_GAPPED === "1";
+      if (!isJsonOutput) {
+        logHeader("Auditing workspace license compliance...");
+      }
       const { LicenseAuditor } = await import("../compliance/index.js");
       const auditor = new LicenseAuditor();
-      const report = auditor.scan(cwd);
+      const report = await auditor.scanAsync(cwd, { offline: isOffline });
 
-      if (formatRaw === "json") {
+      if (isJsonOutput) {
         const jsonStr = JSON.stringify(report, null, 2);
         if (outputFile) {
           fs.writeFileSync(outputFile, jsonStr, "utf-8");
@@ -264,10 +270,21 @@ export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean>
 
     case "sbom": {
       const sbomFormat = (formatRaw === "spdx" ? "spdx" : "cyclonedx") as "cyclonedx" | "spdx";
-      logHeader(`Generating ${sbomFormat.toUpperCase()} Software Bill of Materials (SBOM)...`);
+      const isOffline = args.includes("--offline") || process.env.POLY_AIR_GAPPED === "1";
+      if (outputFile) {
+        logHeader(`Generating ${sbomFormat.toUpperCase()} Software Bill of Materials (SBOM)...`);
+      } else {
+        logStderrHeader(
+          `Generating ${sbomFormat.toUpperCase()} Software Bill of Materials (SBOM)...`,
+        );
+      }
       const { SbomGenerator } = await import("../compliance/index.js");
       const generator = new SbomGenerator();
-      const output = generator.generate(cwd, { format: sbomFormat, output: outputFile });
+      const output = await generator.generateAsync(cwd, {
+        format: sbomFormat,
+        output: outputFile,
+        offline: isOffline,
+      });
 
       if (outputFile) {
         logSuccess(`Exported ${sbomFormat.toUpperCase()} SBOM to '${outputFile}'`);
@@ -282,7 +299,9 @@ export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean>
       const isDryRun = args.includes("--dry-run");
       const outDir = getFlagVal("--output-dir", "--out") || cwd;
 
-      logHeader("Generating polyglot multi-stage Docker & container configuration...");
+      if (!isJson) {
+        logHeader("Generating polyglot multi-stage Docker & container configuration...");
+      }
       const { DockerGenerator } = await import("../docker/index.js");
       const generator = new DockerGenerator();
       const artifacts = generator.generate({
@@ -343,7 +362,11 @@ export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean>
       }
 
       if (subCmd === "generate") {
-        logHeader("Generating in-toto SLSA Provenance v1.0 Attestation...");
+        if (outFile) {
+          logHeader("Generating in-toto SLSA Provenance v1.0 Attestation...");
+        } else {
+          logStderrHeader("Generating in-toto SLSA Provenance v1.0 Attestation...");
+        }
         const statement = engine.generateStatement({ workspaceDir: cwd, builderVersion: VERSION });
         if (outFile) {
           fs.writeFileSync(outFile, JSON.stringify(statement, null, 2), "utf-8");
@@ -365,7 +388,11 @@ export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean>
           process.exit(1);
         }
 
-        logHeader("Signing in-toto Provenance Statement with Private Key...");
+        if (outFile) {
+          logHeader("Signing in-toto Provenance Statement with Private Key...");
+        } else {
+          logStderrHeader("Signing in-toto Provenance Statement with Private Key...");
+        }
         const privKeyPem = fs.readFileSync(keyPath, "utf-8");
         const statement = engine.generateStatement({ workspaceDir: cwd, builderVersion: VERSION });
         const keyId = getFlagVal("--key-id") || "poly-key-1";
@@ -444,7 +471,10 @@ export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean>
     }
 
     case "policy": {
-      logHeader("Evaluating Corporate Governance Policy & Security Gates...");
+      const isOffline = args.includes("--offline") || process.env.POLY_AIR_GAPPED === "1";
+      if (!isJson) {
+        logHeader("Evaluating Corporate Governance Policy & Security Gates...");
+      }
       const { PolicyEvaluator } = await import("../compliance/index.js");
       const evaluator = new PolicyEvaluator();
       const shouldFail = args.includes("--fail-on-violation") || !args.includes("--no-fail");
@@ -453,6 +483,7 @@ export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean>
       const report = await evaluator.evaluate(cwd, {
         failOnCveSeverity: cveThreshold,
         checkLockfileDrift: true,
+        osvOptions: isOffline ? { airGapped: true } : undefined,
       });
 
       if (isJson) {

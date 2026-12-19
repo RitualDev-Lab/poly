@@ -14,6 +14,7 @@ export * from "./mcp/index.js";
 export * from "./purl/index.js";
 export * from "./registry/index.js";
 export * from "./sandbox/index.js";
+export * from "./sdk.js";
 export * from "./security/index.js";
 export * from "./types.js";
 export * from "./ui/index.js";

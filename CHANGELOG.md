@@ -4,6 +4,18 @@ All notable changes to **Poly** (`@ritualdev-lab/poly` / `poly-build`) are docum
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.8.0] - 2026-12-19
+
+### Added
+
+- **Library-Grade Subpath `"exports"` & `"sideEffects": false` (`package.json`, `src/sdk.ts`, `docs/api.md`)**: Published clean ESM + TypeScript subpath entrypoints (`@ritualdev-lab/poly/sdk`, `/detect`, `/workspace`, `/purl`, `/osv`, `/sbom`, `/licenses`, `/policy`, `/compliance`, `/outdated`, `/engines`) and high-level `scanWorkspace`, `auditWorkspace`, and `generateSbom` helpers.
+- **SPDX License Resolution (`src/compliance/licenses.ts`, `src/compliance/sbom.ts`, `src/compliance/policy.ts`)**: Added offline license resolution from `package-lock.json` v2/v3, `composer.lock`, `node_modules` (including `licenses[]`), and `$CARGO_HOME`, plus async `scanAsync` / `generateAsync` SPDX enrichment via public registries and Deps.dev when online (skipped in `--offline` / `POLY_AIR_GAPPED=1`).
+- **Lockfile-Only Detection & New Descriptors (`src/detector/tree-walker.ts`, `src/workspace/extractors/`)**: Added fallback detection & parsing for lockfile-only `yarn.lock` (`npm`) and `uv.lock` (`pypi`) directories, nested workflow manifest matching, and full descriptors/extractors for `github-actions`, `buf`, and `clib`.
+
+### Fixed
+
+- **Pipe-Clean JSON & SBOM `stdout` (`src/cli/security-cloud-cmds.ts`, `src/ui/reporter.ts`)**: Routed human status banners to `stderr` for `poly sbom` and `poly attest` when writing to `stdout`, suppressed banners on `license --json` / `policy --json` / `fix --json` / `docker --json`, and unified `--json` flag handling on `license`.
+
 ## [0.7.4] - 2026-12-18
 
 ### Fixed

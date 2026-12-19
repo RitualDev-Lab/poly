@@ -1,16 +1,68 @@
 {
   "name": "@ritualdev-lab/poly",
   "mcpName": "io.github.RitualDev-Lab/poly",
-  "version": "0.7.4",
-  "description": "Polyglot CLI, task runner & OSV supply-chain firewall across 60 ecosystems (npm, PyPI, Cargo, Go).",
+  "version": "0.8.0",
+  "description": "Polyglot CLI, SDK, task runner & OSV supply-chain firewall across 60+ ecosystems (npm, PyPI, Cargo, Go).",
   "type": "module",
+  "sideEffects": false,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./sdk": {
+      "types": "./dist/sdk.d.ts",
+      "import": "./dist/sdk.js"
+    },
+    "./detect": {
+      "types": "./dist/detector/index.d.ts",
+      "import": "./dist/detector/index.js"
+    },
+    "./workspace": {
+      "types": "./dist/workspace/index.d.ts",
+      "import": "./dist/workspace/index.js"
+    },
+    "./purl": {
+      "types": "./dist/purl/index.d.ts",
+      "import": "./dist/purl/index.js"
+    },
+    "./osv": {
+      "types": "./dist/compliance/osv.d.ts",
+      "import": "./dist/compliance/osv.js"
+    },
+    "./sbom": {
+      "types": "./dist/compliance/sbom.d.ts",
+      "import": "./dist/compliance/sbom.js"
+    },
+    "./licenses": {
+      "types": "./dist/compliance/licenses.d.ts",
+      "import": "./dist/compliance/licenses.js"
+    },
+    "./policy": {
+      "types": "./dist/compliance/policy.d.ts",
+      "import": "./dist/compliance/policy.js"
+    },
+    "./compliance": {
+      "types": "./dist/compliance/index.d.ts",
+      "import": "./dist/compliance/index.js"
+    },
+    "./outdated": {
+      "types": "./dist/outdated/index.d.ts",
+      "import": "./dist/outdated/index.js"
+    },
+    "./engines": {
+      "types": "./dist/engines/index.d.ts",
+      "import": "./dist/engines/index.js"
+    }
+  },
   "bin": {
     "poly": "dist/cli.js"
   },
   "files": [
     "dist",
+    "docs/api.md",
     "README.md",
     "LICENSE"
   ],

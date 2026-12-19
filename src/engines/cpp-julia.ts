@@ -125,9 +125,28 @@ export const juliaAdapter: EngineAdapter = defineDeclarativeAdapter({
   },
 });
 
+export const clibAdapter: EngineAdapter = defineDeclarativeAdapter({
+  id: "clib",
+  ecosystem: "clib",
+  aliases: ["c-clib", "clibs"],
+  purlTypes: ["clib"],
+  manifests: ["clib.json", "package.clib"],
+  lockfiles: [],
+  sbomPurlType: "clib",
+  supportedClis: ["clib"],
+  commands: {
+    command: "clib",
+    add: (pkg) => ["install", pkg.namespace ? `${pkg.namespace}/${pkg.name}` : pkg.name, "--save"],
+    remove: (pkg) => ["uninstall", pkg.name],
+    install: () => ["install"],
+    update: () => ["upgrade"],
+  },
+});
+
 export const CPP_JULIA_ADAPTERS: readonly EngineAdapter[] = [
   conanAdapter,
   vcpkgAdapter,
   mesonAdapter,
+  clibAdapter,
   juliaAdapter,
 ];

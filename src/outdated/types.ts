@@ -37,4 +37,8 @@ export interface UpgradeReport {
   results: UpgradeResult[];
   durationMs: number;
   lockfileUpdated: boolean;
+  verified?: boolean;
+  rolledBack?: boolean;
+  verificationError?: string;
+  restoredFiles?: string[];
 }

@@ -10,7 +10,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "0.8.0"
+VERSION = "0.8.1"
 REPO = "RitualDev-Lab/poly"
 HTTP_TIMEOUT = 30
 

@@ -1,6 +1,6 @@
 # poly ⚡
 
-> **The AI-Agent-Native Polyglot Package & Task Orchestrator (`v0.7.3`)**  
+> **The AI-Agent-Native Polyglot Package & Task Orchestrator (`v0.8.1`)**  
 > Built for **Claude Code, Cursor, Windsurf, and polyglot teams**: cut **~80% of dependency LLM context tokens** with 3-line structured JSON, enforce a **24-Hour Quarantine Cooldown firewall** against zero-day npm/PyPI attacks, and sandbox unsafe lifecycle/build hooks across **60 ecosystems** in a single `poly.lock`.
 
 [![CI](https://github.com/RitualDev-Lab/poly/actions/workflows/ci.yml/badge.svg)](https://github.com/RitualDev-Lab/poly/actions)

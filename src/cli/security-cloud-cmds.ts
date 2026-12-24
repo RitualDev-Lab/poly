@@ -198,8 +198,12 @@ export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean>
         console.log(`Unfixable vulnerabilities: \x1b[33m${report.unfixableCount}\x1b[0m\n`);
 
         for (const r of report.remediated) {
+          const methodTag =
+            r.resolutionMethod === "override" || r.resolutionMethod === "resolution"
+              ? ` [transitive ${r.resolutionMethod}]`
+              : "";
           console.log(
-            `  \x1b[32m✔\x1b[0m \x1b[1m${r.packageName}\x1b[0m (${r.ecosystem}): bumped \x1b[31m${r.previousVersion}\x1b[0m → \x1b[32m${r.fixedVersion}\x1b[0m`,
+            `  \x1b[32m✔\x1b[0m \x1b[1m${r.packageName}\x1b[0m (${r.ecosystem}): bumped \x1b[31m${r.previousVersion}\x1b[0m → \x1b[32m${r.fixedVersion}\x1b[0m${methodTag}`,
           );
           console.log(
             `    ↳ Patched: ${path.relative(cwd, r.manifestPath)} (Resolves: ${r.cveIds.join(", ")})`,
@@ -740,6 +744,75 @@ export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean>
       } else {
         logError("Usage: 'poly firewall check <purl>'");
         process.exit(1);
+      }
+      return true;
+    }
+
+    case "protect": {
+      const isCheckHook = args.includes("--check-hook") || args.includes("--hook");
+      const { handlePreToolUseHookPayload, installPolyProtection } = await import(
+        "../security/index.js"
+      );
+
+      if (isCheckHook) {
+        const inlineCmd = getFlagVal("--command", "-c");
+        let payloadRaw = inlineCmd || "";
+        if (!payloadRaw) {
+          try {
+            payloadRaw = fs.readFileSync(0, "utf-8");
+          } catch {
+            payloadRaw = "";
+          }
+        }
+        const hookRes = await handlePreToolUseHookPayload(payloadRaw, {
+          cwd,
+          allowScripts,
+          allowUntested,
+        });
+        if (isJson) {
+          console.log(JSON.stringify(hookRes, null, 2));
+        } else if (hookRes.decision === "block" && hookRes.message) {
+          console.error(`\x1b[31m🛡️ ${hookRes.message}\x1b[0m`);
+        }
+        process.exit(hookRes.exitCode);
+      }
+
+      const isGlobal = args.includes("--global") || args.includes("-g");
+      const isDryRun = args.includes("--dry-run");
+      const installShims = args.includes("--shims") || args.includes("--install-shims");
+      const hasClaudeFlag = args.includes("--claude");
+      const hasCursorFlag = args.includes("--cursor");
+      const installBoth = !hasClaudeFlag && !hasCursorFlag;
+
+      const res = installPolyProtection({
+        cwd,
+        global: isGlobal,
+        claude: installBoth || hasClaudeFlag,
+        cursor: installBoth || hasCursorFlag,
+        installShims,
+        dryRun: isDryRun,
+      });
+
+      if (isJson) {
+        console.log(JSON.stringify(res, null, 2));
+      } else {
+        logHeader(`Installing AI Agent Supply-Chain Protection${isDryRun ? " (DRY-RUN)" : ""}...`);
+        for (const f of res.filesModified) {
+          console.log(
+            `  \x1b[32m✔\x1b[0m Hook config: \x1b[1m${path.relative(cwd, f) || f}\x1b[0m`,
+          );
+        }
+        for (const s of res.shimsCreated) {
+          console.log(
+            `  \x1b[32m✔\x1b[0m Shell shim:  \x1b[1m${path.relative(cwd, s) || s}\x1b[0m`,
+          );
+        }
+        if (res.shimDir) {
+          console.log(`\n💡 Prepend '${res.shimDir}' to PATH to intercept raw CLI invocations.`);
+        }
+        logSuccess(
+          "Agent PreToolUse firewall active (blocks <24h quarantine packages & unsafe install scripts).",
+        );
       }
       return true;
     }

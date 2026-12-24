@@ -16,7 +16,7 @@ COMMANDS:
   remove, rm <pkg...> Remove dependencies using the active ecosystem manager
   install, sync, i    Install & sync dependencies across workspace members
   update, up [pkg...] Upgrade dependencies across all ecosystems
-  upgrade [pkg...]    Batch upgrade dependencies across monorepo and update poly.lock
+  upgrade [pkg...]    Batch upgrade dependencies (--verify tests & auto-rollback on failure)
   outdated            Scan outdated dependencies across all 60 ecosystems (--json)
   run <task>          Run cross-stack orchestrated tasks (e.g. 'poly run dev', 'poly run test')
   test                Run unit and integration test suites across all stack members
@@ -24,9 +24,10 @@ COMMANDS:
   detect              Detect and inspect ecosystems, manifests, and primary context (--json for compact)
   lock                Manage or verify composite 'poly.lock'
   check               Zero-config audit + frozen lockfile + 24h quarantine check (outputs report)
+  protect [--shims]   Install Claude Code/Cursor PreToolUse hooks & shims blocking raw unvetted installs
   migrate [--write]   Inspect npm/pnpm/poetry/uv workspace and emit poly.toml + poly.lock + report
   audit               Scan dependencies across all ecosystems for known security vulnerabilities (OSV)
-  fix [--dry-run]     Automatically patch vulnerabilities discovered during audit
+  fix [--dry-run]     Automatically patch direct & transitive vulnerabilities (npm overrides/resolutions)
   license             Audit license compliance and detect copyleft contamination risks (GPL/AGPL)
   sbom                Generate compliant CycloneDX v1.5 or SPDX v2.3 Software Bill of Materials
   cache <cmd>         Manage CI dependency cache (save, restore, clean, status, purge)
@@ -128,6 +129,7 @@ const FLAG_NAMES_WITH_VALUES = new Set([
   "--client",
   "--clients",
   "--template",
+  "--command",
 ]);
 
 export function parseCliContext(args: string[]): CliContext {

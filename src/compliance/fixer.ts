@@ -12,6 +12,7 @@ export interface RemediatedPackage {
   previousVersion: string;
   fixedVersion: string;
   cveIds: string[];
+  resolutionMethod?: "direct" | "override" | "resolution";
 }
 
 export interface SecurityFixReport {
@@ -25,7 +26,11 @@ export interface SecurityFixReport {
 }
 
 export class SecurityAutoHealer {
-  private auditor = new CrossStackAuditor();
+  private auditor: CrossStackAuditor;
+
+  constructor(auditor?: CrossStackAuditor) {
+    this.auditor = auditor ?? new CrossStackAuditor();
+  }
 
   /**
    * Scans and automatically fixes vulnerable dependencies across all ecosystems.
@@ -114,6 +119,7 @@ export class SecurityAutoHealer {
               previousVersion: finding.installedVersion,
               fixedVersion: fixedVer,
               cveIds,
+              resolutionMethod: "direct",
             });
             break;
           }
@@ -136,6 +142,7 @@ export class SecurityAutoHealer {
               previousVersion: finding.installedVersion,
               fixedVersion: fixedVer,
               cveIds,
+              resolutionMethod: "direct",
             });
             break;
           }
@@ -155,8 +162,44 @@ export class SecurityAutoHealer {
               previousVersion: finding.installedVersion,
               fixedVersion: fixedVer,
               cveIds,
+              resolutionMethod: "direct",
             });
             break;
+          }
+        }
+      }
+
+      if (!wasPatched && finding.ecosystem === "npm") {
+        const candidatePkgJsons = manifestLocations.filter(
+          (l) => l.ecosystem === "npm" && path.basename(l.manifestFile) === "package.json",
+        );
+        const preferred =
+          (finding.memberPath
+            ? candidatePkgJsons.find(
+                (l) =>
+                  path.relative(workspaceDir, path.dirname(l.manifestFile)).replace(/\\/g, "/") ===
+                  finding.memberPath.replace(/\\/g, "/"),
+              )
+            : undefined) ?? candidatePkgJsons[0];
+
+        if (preferred && fs.existsSync(preferred.manifestFile)) {
+          const overrideMethod = this.patchPackageJsonOverride(
+            preferred.manifestFile,
+            finding.packageName,
+            `>=${fixedVer}`,
+            options?.dryRun,
+          );
+          if (overrideMethod) {
+            wasPatched = true;
+            remediated.push({
+              packageName: finding.packageName,
+              ecosystem: finding.ecosystem,
+              manifestPath: preferred.manifestFile,
+              previousVersion: finding.installedVersion,
+              fixedVersion: fixedVer,
+              cveIds,
+              resolutionMethod: overrideMethod,
+            });
           }
         }
       }
@@ -210,6 +253,50 @@ export class SecurityAutoHealer {
       return modified;
     } catch {
       return false;
+    }
+  }
+
+  private patchPackageJsonOverride(
+    filePath: string,
+    packageName: string,
+    minRange: string,
+    dryRun?: boolean,
+  ): "override" | "resolution" | null {
+    try {
+      const content = fs.readFileSync(filePath, "utf-8");
+      const pkg = JSON.parse(content) as {
+        overrides?: Record<string, string>;
+        resolutions?: Record<string, string>;
+        pnpm?: { overrides?: Record<string, string> };
+      };
+      const dir = path.dirname(filePath);
+      const hasYarnLock = fs.existsSync(path.join(dir, "yarn.lock"));
+      const hasPnpmLock = fs.existsSync(path.join(dir, "pnpm-lock.yaml"));
+
+      pkg.overrides = pkg.overrides && typeof pkg.overrides === "object" ? pkg.overrides : {};
+      pkg.overrides[packageName] = minRange;
+
+      let method: "override" | "resolution" = "override";
+      if (hasYarnLock || (pkg.resolutions && typeof pkg.resolutions === "object")) {
+        pkg.resolutions =
+          pkg.resolutions && typeof pkg.resolutions === "object" ? pkg.resolutions : {};
+        pkg.resolutions[packageName] = minRange;
+        method = "resolution";
+      }
+
+      if (hasPnpmLock || (pkg.pnpm && typeof pkg.pnpm === "object")) {
+        pkg.pnpm = pkg.pnpm && typeof pkg.pnpm === "object" ? pkg.pnpm : {};
+        pkg.pnpm.overrides =
+          pkg.pnpm.overrides && typeof pkg.pnpm.overrides === "object" ? pkg.pnpm.overrides : {};
+        pkg.pnpm.overrides[packageName] = minRange;
+      }
+
+      if (!dryRun) {
+        fs.writeFileSync(filePath, `${JSON.stringify(pkg, null, 2)}\n`, "utf-8");
+      }
+      return method;
+    } catch {
+      return null;
     }
   }
 

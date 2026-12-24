@@ -11,6 +11,7 @@ export async function runPackageCommand(ctx: CliContext): Promise<boolean> {
     isDev,
     isAll,
     isFrozen,
+    isVerify,
     isSilent,
     isAgent,
     isSandbox,
@@ -228,17 +229,30 @@ export async function runPackageCommand(ctx: CliContext): Promise<boolean> {
     case "upgrade": {
       const isJsonOutput = isJson || formatRaw === "json";
       if (!isJsonOutput) {
-        logHeader("Batch-upgrading outdated dependencies across workspace...");
+        logHeader(
+          isVerify
+            ? "Batch-upgrading outdated dependencies across workspace (with --verify rollback gate)..."
+            : "Batch-upgrading outdated dependencies across workspace...",
+        );
       }
 
       const { executeBatchUpgrade } = await import("../outdated/index.js");
       const report = await executeBatchUpgrade(cwd, {
         packages: positionalArgs.length > 0 ? positionalArgs : undefined,
         filter: filterPattern,
+        verify: isVerify,
+        silent: isSilent || isJsonOutput,
       });
 
       if (isJsonOutput) {
         console.log(JSON.stringify(report, null, 2));
+      } else if (report.rolledBack) {
+        logError(
+          `Upgrade rolled back after test failure: ${report.verificationError || "poly test failed"}`,
+        );
+        if (report.restoredFiles && report.restoredFiles.length > 0) {
+          console.log(`Restored: ${report.restoredFiles.join(", ")}`);
+        }
       } else if (report.totalUpgraded === 0) {
         logSuccess("No packages required upgrading. Workspace is already up to date.");
       } else {
@@ -255,8 +269,12 @@ export async function runPackageCommand(ctx: CliContext): Promise<boolean> {
           }
         }
         logSuccess(
-          `Successfully upgraded ${report.totalUpgraded} package(s) and synchronized composite poly.lock (${report.durationMs}ms)!`,
+          `Successfully upgraded ${report.totalUpgraded} package(s)${report.verified ? ", verified test suites," : ""} and synchronized composite poly.lock (${report.durationMs}ms)!`,
         );
+      }
+
+      if (report.rolledBack) {
+        process.exit(1);
       }
       return true;
     }

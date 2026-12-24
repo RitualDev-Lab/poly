@@ -4,6 +4,14 @@ All notable changes to **Poly** (`@ritualdev-lab/poly` / `poly-build`) are docum
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.8.1] - 2026-12-24
+
+### Added
+
+- **AI Agent Install Interception (`poly protect [--shims] [--check-hook]`)**: Installs Claude Code (`.claude/settings.json` `PreToolUse`) and Cursor (`.cursor/hooks.json` `beforeShellExecution`) hooks plus optional shell shims (`--shims`) that intercept raw agent `npm install` / `pip install` / `cargo add` / `go get` invocations and block packages under the 24h quarantine cooldown or containing dangerous lifecycle scripts (exit code `2`).
+- **Transitive CVE Remediation (`poly fix`)**: Upgraded `SecurityAutoHealer` to inject `overrides` (plus `resolutions` for Yarn and `pnpm.overrides` for pnpm) into `package.json` when no direct dependency bump exists for transitive npm CVEs.
+- **Verified Auto-Upgrade Rollback (`poly upgrade --verify`)**: Snapshots manifests and `poly.lock`, executes `poly test` after bumping dependencies, and automatically rolls back all modified manifests and `poly.lock` if tests fail.
+
 ## [0.8.0] - 2026-12-19
 
 ### Added

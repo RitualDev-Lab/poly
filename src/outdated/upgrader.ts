@@ -12,8 +12,9 @@ import {
 import type { PackageSpec } from "../types.js";
 import { resolveWorkspaceMembers } from "../workspace/config.js";
 import { writeCompositeLockfile } from "../workspace/lockfile.js";
+import { WorkspaceRunner } from "../workspace/runner.js";
 import { scanOutdatedDependencies } from "./checker.js";
-import type { UpgradeReport, UpgradeResult } from "./types.js";
+import type { OutdatedScanReport, UpgradeReport, UpgradeResult } from "./types.js";
 
 /**
  * Patches a package version in a project manifest file.
@@ -163,25 +164,50 @@ export function patchManifestVersion(
   return false;
 }
 
+export interface BatchUpgradeOptions {
+  packages?: string[];
+  filter?: string;
+  verify?: boolean;
+  silent?: boolean;
+  scanner?: (cwd: string, opts?: { filter?: string }) => Promise<OutdatedScanReport>;
+  testRunner?: (cwd: string) => Promise<{ passed: boolean; exitCode: number; summary?: string }>;
+}
+
 /**
- * Batch-upgrades outdated dependencies across all workspace members and synchronizes poly.lock.
+ * Batch-upgrades outdated dependencies across all workspace members, synchronizes poly.lock,
+ * and optionally runs `poly test` (--verify) with automatic full rollback if tests fail.
  */
 export async function executeBatchUpgrade(
   workspaceDir: string,
-  options?: {
-    packages?: string[];
-    filter?: string;
-  },
+  options?: BatchUpgradeOptions,
 ): Promise<UpgradeReport> {
   const startTime = Date.now();
-  const scan = await scanOutdatedDependencies(workspaceDir, { filter: options?.filter });
+  const scan = options?.scanner
+    ? await options.scanner(workspaceDir, { filter: options?.filter })
+    : await scanOutdatedDependencies(workspaceDir, { filter: options?.filter });
   const members = resolveWorkspaceMembers(workspaceDir);
   const memberMap = new Map(members.map((m) => [m.relativeDir, m]));
 
   const targetPackages =
     options?.packages && options.packages.length > 0
-      ? scan.packages.filter((p) => options.packages?.includes(p.name))
+      ? scan.packages.filter((p) => options?.packages?.includes(p.name))
       : scan.packages;
+
+  const lockfilePath = path.join(workspaceDir, "poly.lock");
+  const snapshots = new Map<string, { existed: boolean; content: string }>();
+
+  const captureSnapshot = (filePath: string) => {
+    if (snapshots.has(filePath)) return;
+    if (fs.existsSync(filePath)) {
+      snapshots.set(filePath, { existed: true, content: fs.readFileSync(filePath, "utf-8") });
+    } else {
+      snapshots.set(filePath, { existed: false, content: "" });
+    }
+  };
+
+  if (options?.verify) {
+    captureSnapshot(lockfilePath);
+  }
 
   const results: UpgradeResult[] = [];
 
@@ -190,6 +216,9 @@ export async function executeBatchUpgrade(
     if (!member) continue;
 
     const manifestPath = path.join(member.absoluteDir, member.context.manifestFile);
+    if (options?.verify) {
+      captureSnapshot(manifestPath);
+    }
     const patched = patchManifestVersion(manifestPath, item.name, item.latest);
 
     results.push({
@@ -211,10 +240,61 @@ export async function executeBatchUpgrade(
     lockfileUpdated = true;
   }
 
+  let verified: boolean | undefined;
+  let rolledBack = false;
+  let verificationError: string | undefined;
+  const restoredFiles: string[] = [];
+
+  if (options?.verify && successCount > 0) {
+    let passed = false;
+    try {
+      if (options.testRunner) {
+        const customRes = await options.testRunner(workspaceDir);
+        passed = customRes.passed && customRes.exitCode === 0;
+        if (!passed) {
+          verificationError =
+            customRes.summary || `Verification tests exited with code ${customRes.exitCode}`;
+        }
+      } else {
+        const runner = new WorkspaceRunner();
+        const taskResults = await runner.runTask(workspaceDir, "test", {
+          filter: options.filter,
+          silent: options.silent ?? true,
+          cache: false,
+        });
+        const failedTasks = taskResults.filter((t) => t.exitCode !== 0);
+        passed = failedTasks.length === 0;
+        if (!passed) {
+          verificationError = `Tests failed in ${failedTasks.map((f) => f.member).join(", ")}`;
+        }
+      }
+    } catch (err) {
+      passed = false;
+      verificationError = err instanceof Error ? err.message : String(err);
+    }
+
+    verified = passed;
+    if (!passed) {
+      for (const [filePath, snap] of snapshots.entries()) {
+        if (snap.existed) {
+          fs.writeFileSync(filePath, snap.content, "utf-8");
+        } else if (fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath);
+        }
+        restoredFiles.push(path.relative(workspaceDir, filePath) || path.basename(filePath));
+      }
+      rolledBack = true;
+      lockfileUpdated = false;
+    }
+  }
+
   return {
-    totalUpgraded: successCount,
+    totalUpgraded: rolledBack ? 0 : successCount,
     results,
     durationMs: Date.now() - startTime,
     lockfileUpdated,
+    ...(verified !== undefined ? { verified, rolledBack } : {}),
+    ...(verificationError ? { verificationError } : {}),
+    ...(restoredFiles.length > 0 ? { restoredFiles } : {}),
   };
 }
